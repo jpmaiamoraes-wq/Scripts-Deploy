@@ -1,0 +1,23 @@
+DELETE FROM TGFIMN IMN
+WHERE IMN.CODIMP IN (2,3,4,6,7)
+
+AND EXISTS (
+    SELECT 1
+    FROM AD_NFSE_RETENCOES R
+    WHERE R.NUNOTA = IMN.NUNOTA
+      AND R.SEQUENCIA = IMN.SEQUENCIA
+
+      AND R.STATUS_RETENCAO IN (
+          'SEM RETENÇÃO',
+          'RETENÇÃO IDENTIFICADA',
+          'RETENÇÃO IDENTIFICADA - DIVERGÊNCIA PCC'
+      )
+
+      AND (
+             (IMN.CODIMP = 2 AND NVL(R.TEM_PIS,    0) = 0)
+          OR (IMN.CODIMP = 3 AND NVL(R.TEM_COFINS, 0) = 0)
+          OR (IMN.CODIMP = 4 AND NVL(R.TEM_CSLL,   0) = 0)
+          OR (IMN.CODIMP = 6 AND NVL(R.TEM_INSS,   0) = 0)
+          OR (IMN.CODIMP = 7 AND NVL(R.TEM_IRRF,   0) = 0)
+      )
+);
