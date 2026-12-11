@@ -32,14 +32,28 @@ USING (
           AND AD.GRUPOICMS_NOVO IS NOT NULL
 
           /*
-              Mantém a regra já utilizada anteriormente:
-              se o NCM precisa de TGFPEM, não atualiza a TGFPRO.
+              REGRA DE SEPARAÇÃO ENTRE SCRIPT 6 E SCRIPT 7
+
+              A decisão é GLOBAL (toda a AD_TTKPITI), não por NCM.
+
+              A TGFPRO só é atualizada quando NÃO existe nenhuma
+              linha com STATUS_TGFPEM <> 'OK' na AD_TTKPITI.
+
+              Se existir pelo menos uma linha diferente de 'OK',
+              este script não atualiza nada e TODOS os NCMs são
+              gravados por empresa na TGFPEM pelo script 7
+              (INSERT TGFPEM), mesmo os sem divergência.
+              Assim o usuário mantém as regras em uma única tabela.
+
+              O CST NÃO é considerado nesta decisão.
+
+              ATENÇÃO: esta condição deve ser o inverso exato da
+              utilizada no script 7 (DADOS_SEM_DIVERGENCIA).
           */
           AND NOT EXISTS (
                 SELECT 1
                 FROM AD_TTKPITI T
-                WHERE T.NCM = AD.NCM
-                  AND NVL(T.STATUS_TGFPEM, 'OK') <> 'OK'
+                WHERE NVL(T.STATUS_TGFPEM, 'OK') <> 'OK'
           )
 
         GROUP BY

@@ -76,6 +76,11 @@ WITH DADOS_EMPRESA AS (
 ),
 
 
+/* =============================================================
+   NCM COM NECESSIDADE DE TGFPEM
+   (pelo menos uma linha STATUS_TGFPEM <> 'OK')
+   ============================================================= */
+
 REGRAS_TGFPEM AS (
     /* =========================================================
        2. IDENTIFICA AS EXCEÇÕES DA TGFPEM TAMBÉM POR CEST.
@@ -145,23 +150,52 @@ REGRAS_TGFPEM AS (
     FROM AD_TTKPITI AD
 
     WHERE NVL(AD.STATUS_TGFPEM, 'OK') <> 'OK'
-      AND NVL(AD.STATUS_REGRA, 'OK') <> 'OK'
 
-      AND EXISTS (
-            SELECT 1
-            FROM AD_PRODUTOS PRO
+      AND (
+            /*
+                Divergência de CFOP (USOPROD):
+                a empresa entra na TGFPEM independentemente do
+                STATUS_REGRA e de existir grupo novo na
+                AD_PRODUTOS.
 
-            WHERE PRO.NCM = AD.NCM
-              AND PRO.UFORIG = AD.UFORIG
-              AND PRO.UFDEST = AD.UFDEST
-              AND PRO.CODTRIB = AD.CST_COMPARACAO
+                Ex.: empresa do Simples com CSOSN 102 (CST 00)
+                e CFOP de industrialização, enquanto outra
+                empresa vende o mesmo NCM como revenda.
+                A linha do CST 00 costuma vir como
+                'POSSIVEL ERRO' e não gera linha na AD_PRODUTOS,
+                mas o USOPROD ainda precisa ser gravado.
+            */
+            AD.STATUS_TGFPEM IN (
+                'TGFPEM_CFOP',
+                'TGFPEM_CFOP_CST'
+            )
 
-              AND PRO.CEST_REGRA =
-                    CASE
-                        WHEN AD.CST_COMPARACAO IN (10, 30, 70)
-                            THEN NVL(TRIM(TO_CHAR(AD.CEST)), 'SEM_CEST')
-                        ELSE 'DESCONSIDERA_CEST'
-                    END
+            OR
+
+            /*
+                Divergência apenas de tributação:
+                mantém a regra anterior.
+            */
+            (
+                NVL(AD.STATUS_REGRA, 'OK') <> 'OK'
+
+                AND EXISTS (
+                    SELECT 1
+                    FROM AD_PRODUTOS PRO
+
+                    WHERE PRO.NCM = AD.NCM
+                      AND PRO.UFORIG = AD.UFORIG
+                      AND PRO.UFDEST = AD.UFDEST
+                      AND PRO.CODTRIB = AD.CST_COMPARACAO
+
+                      AND PRO.CEST_REGRA =
+                            CASE
+                                WHEN AD.CST_COMPARACAO IN (10, 30, 70)
+                                    THEN NVL(TRIM(TO_CHAR(AD.CEST)), 'SEM_CEST')
+                                ELSE 'DESCONSIDERA_CEST'
+                            END
+                )
+            )
       )
 
     GROUP BY
@@ -236,9 +270,124 @@ DADOS_CONSOLIDADOS AS (
 ),
 
 
+/* =============================================================
+   DEMAIS EMPRESAS / NCMs (SEM DIVERGÊNCIA)
+
+   REGRA DE SEPARAÇÃO ENTRE SCRIPT 6 E SCRIPT 7
+   (decisão GLOBAL, não por NCM, e sem considerar o CST):
+
+   - Se existir pelo menos uma linha STATUS_TGFPEM <> 'OK'
+     na AD_TTKPITI, TODOS os grupos da AD_PRODUTOS são
+     gravados por empresa na TGFPEM, inclusive dos NCMs e
+     empresas sem divergência. O script 6 não atualiza nada.
+
+   - Se não existir nenhuma, este bloco não retorna linhas
+     e o script 6 (MERGE TGFPRO) é quem atualiza.
+
+   Entram aqui as combinações EMPRESA + NCM + CEST que ainda
+   não vieram de DADOS_CONSOLIDADOS, para não duplicar.
+
+   USOPROD: se a mesma empresa + NCM teve divergência de CFOP
+   em DADOS_CONSOLIDADOS (outro CEST), reaproveita o USOPROD
+   definido lá, desde que seja único. Caso contrário, mantém
+   o USOPROD do produto.
+
+   ATENÇÃO: o EXISTS global abaixo deve ser o inverso exato
+   do NOT EXISTS do script 6.
+   ============================================================= */
+
+USOPROD_EMPRESA_NCM AS (
+    SELECT
+        R.CPFCNPJORIG,
+        R.NCM,
+        MAX(R.ALTERA_USOPROD) AS ALTERA_USOPROD,
+
+        CASE
+            WHEN COUNT(DISTINCT R.USOPROD_NOVO) = 1
+                THEN MAX(R.USOPROD_NOVO)
+        END AS USOPROD_NOVO
+
+    FROM REGRAS_TGFPEM R
+
+    GROUP BY
+        R.CPFCNPJORIG,
+        R.NCM
+),
+
+
+DADOS_SEM_DIVERGENCIA AS (
+    SELECT
+        D.CPFCNPJORIG,
+        D.NCM,
+        D.CEST_REGRA,
+
+        NVL(U.ALTERA_USOPROD, 0) AS ALTERA_USOPROD,
+        U.USOPROD_NOVO,
+
+        D.GRUPOICMS_NOVO,
+        D.GRUPOICMS2_NOVO,
+
+        D.DATA_FONTE,
+        D.SEQUENCIA_FONTE,
+        D.CHAVE_FONTE
+
+    FROM DADOS_EMPRESA D
+
+    LEFT JOIN USOPROD_EMPRESA_NCM U
+        ON U.CPFCNPJORIG = D.CPFCNPJORIG
+       AND U.NCM         = D.NCM
+
+    /* Chave global: existe necessidade de TGFPEM na base */
+    WHERE EXISTS (
+            SELECT 1
+            FROM AD_TTKPITI T
+            WHERE NVL(T.STATUS_TGFPEM, 'OK') <> 'OK'
+          )
+
+      /* Não duplica o que já veio da parte com divergência */
+      AND NOT EXISTS (
+            SELECT 1
+            FROM DADOS_CONSOLIDADOS C
+            WHERE C.CPFCNPJORIG = D.CPFCNPJORIG
+              AND C.NCM         = D.NCM
+              AND C.CEST_REGRA  = D.CEST_REGRA
+          )
+),
+
+
+DADOS_FINAIS AS (
+    /* =========================================================
+       4. JUNTA AS DUAS ORIGENS.
+
+       - DADOS_CONSOLIDADOS: empresas/NCMs com divergência
+         (STATUS_TGFPEM <> 'OK'), incluindo USOPROD;
+       - DADOS_SEM_DIVERGENCIA: todas as demais empresas/NCMs
+         com grupo na AD_PRODUTOS, somente quando existe
+         necessidade de TGFPEM na base.
+
+       Os conjuntos são disjuntos por EMPRESA + NCM + CEST.
+       ========================================================= */
+    SELECT
+        CPFCNPJORIG, NCM, CEST_REGRA,
+        ALTERA_USOPROD, USOPROD_NOVO,
+        GRUPOICMS_NOVO, GRUPOICMS2_NOVO,
+        DATA_FONTE, SEQUENCIA_FONTE, CHAVE_FONTE
+    FROM DADOS_CONSOLIDADOS
+
+    UNION ALL
+
+    SELECT
+        CPFCNPJORIG, NCM, CEST_REGRA,
+        ALTERA_USOPROD, USOPROD_NOVO,
+        GRUPOICMS_NOVO, GRUPOICMS2_NOVO,
+        DATA_FONTE, SEQUENCIA_FONTE, CHAVE_FONTE
+    FROM DADOS_SEM_DIVERGENCIA
+),
+
+
 CANDIDATOS_PRODUTO AS (
     /* =========================================================
-       4. LOCALIZA O PRODUTO CORRETO.
+       5. LOCALIZA O PRODUTO CORRETO.
 
        Prioridade:
        1) NCM + CEST exato;
@@ -257,8 +406,13 @@ CANDIDATOS_PRODUTO AS (
             ELSE PRO.USOPROD
         END AS USOPROD,
 
-        D.GRUPOICMS_NOVO,
-        D.GRUPOICMS2_NOVO,
+        /*
+            Quando a empresa entra na TGFPEM apenas por causa
+            do CFOP (ex.: CST 00 sem grupo novo), preserva o
+            grupo atual do produto em vez de gravar NULL.
+        */
+        NVL(D.GRUPOICMS_NOVO,  PRO.GRUPOICMS)  AS GRUPOICMS_NOVO,
+        NVL(D.GRUPOICMS2_NOVO, PRO.GRUPOICMS2) AS GRUPOICMS2_NOVO,
 
         ROW_NUMBER() OVER (
             PARTITION BY
@@ -284,7 +438,7 @@ CANDIDATOS_PRODUTO AS (
                 D.CEST_REGRA
         ) AS RN
 
-    FROM DADOS_CONSOLIDADOS D
+    FROM DADOS_FINAIS D
 
     INNER JOIN TSIEMP EMP
         ON EMP.CGC = D.CPFCNPJORIG
