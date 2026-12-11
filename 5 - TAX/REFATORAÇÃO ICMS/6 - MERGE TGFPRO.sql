@@ -3,15 +3,24 @@ USING (
 
     WITH DADOS_EMPRESA AS (
         /* =====================================================
-           1. REGRA DEFINIDA POR EMPRESA / NCM / CAMPO
+           1. REGRA DEFINIDA POR EMPRESA / NCM / CEST / CAMPO
 
-           Trabalha somente com registros já validados.
+           Para CST 10, 30 e 70, o CEST passa a fazer parte
+           da chave da regra.
+
+           Para os demais CSTs, CEST_REGRA =
+           'DESCONSIDERA_CEST'.
            ===================================================== */
-        SELECT DISTINCT
+        SELECT
             AD.CPFCNPJORIG,
             AD.NCM,
+            AD.CEST_REGRA,
             AD.CAMPO_ATUALIZAR,
-            TO_NUMBER(TRIM(AD.GRUPOICMS_NOVO)) AS GRUPOICMS_NOVO
+            TO_NUMBER(TRIM(AD.GRUPOICMS_NOVO)) AS GRUPOICMS_NOVO,
+
+            MAX(AD.DATA_FONTE)      AS DATA_FONTE,
+            MAX(AD.SEQUENCIA_FONTE) AS SEQUENCIA_FONTE,
+            MAX(AD.CHAVE_FONTE)     AS CHAVE_FONTE
 
         FROM AD_PRODUTOS AD
 
@@ -21,30 +30,49 @@ USING (
                 'GRUPOICMS2'
               )
           AND AD.GRUPOICMS_NOVO IS NOT NULL
+
+          /*
+              Mantém a regra já utilizada anteriormente:
+              se o NCM precisa de TGFPEM, não atualiza a TGFPRO.
+          */
+          AND NOT EXISTS (
+                SELECT 1
+                FROM AD_TTKPITI T
+                WHERE T.NCM = AD.NCM
+                  AND NVL(T.STATUS_TGFPEM, 'OK') <> 'OK'
+          )
+
+        GROUP BY
+            AD.CPFCNPJORIG,
+            AD.NCM,
+            AD.CEST_REGRA,
+            AD.CAMPO_ATUALIZAR,
+            TO_NUMBER(TRIM(AD.GRUPOICMS_NOVO))
     ),
 
 
     CONTAGEM_GRUPOS AS (
         /* =====================================================
            2. CONTA QUANTAS EMPRESAS UTILIZAM CADA GRUPO
-
-           Exemplo:
-
-           NCM      CAMPO       GRUPO   EMPRESAS
-           123      GRUPOICMS   10      3
-           123      GRUPOICMS   20      1
+              DENTRO DO MESMO NCM + CEST + CAMPO.
            ===================================================== */
         SELECT
             D.NCM,
+            D.CEST_REGRA,
             D.CAMPO_ATUALIZAR,
             D.GRUPOICMS_NOVO,
 
-            COUNT(DISTINCT D.CPFCNPJORIG) AS QTD_EMPRESAS
+            COUNT(DISTINCT D.CPFCNPJORIG) AS QTD_EMPRESAS,
+
+            MAX(D.DATA_FONTE)      AS DATA_FONTE,
+            MAX(D.SEQUENCIA_FONTE) AS SEQUENCIA_FONTE,
+            MAX(D.CHAVE_FONTE)     AS CHAVE_FONTE
 
         FROM DADOS_EMPRESA D
 
         GROUP BY
             D.NCM,
+            D.CEST_REGRA,
             D.CAMPO_ATUALIZAR,
             D.GRUPOICMS_NOVO
     ),
@@ -52,22 +80,26 @@ USING (
 
     GRUPOS_RANKEADOS AS (
         /* =====================================================
-           3. RANQUEIA OS GRUPOS PELA QUANTIDADE DE EMPRESAS
+           3. RANQUEIA OS GRUPOS POR NCM + CEST + CAMPO.
 
-           DENSE_RANK é proposital.
-
-           Se dois grupos tiverem a mesma quantidade máxima,
-           ambos recebem RN = 1 e caracterizamos empate.
+           DENSE_RANK continua proposital:
+           empate entre grupos do mesmo CEST não é assumido
+           automaticamente.
            ===================================================== */
         SELECT
             C.NCM,
+            C.CEST_REGRA,
             C.CAMPO_ATUALIZAR,
             C.GRUPOICMS_NOVO,
             C.QTD_EMPRESAS,
+            C.DATA_FONTE,
+            C.SEQUENCIA_FONTE,
+            C.CHAVE_FONTE,
 
             DENSE_RANK() OVER (
                 PARTITION BY
                     C.NCM,
+                    C.CEST_REGRA,
                     C.CAMPO_ATUALIZAR
 
                 ORDER BY
@@ -80,16 +112,12 @@ USING (
 
     ANALISE_PADRAO AS (
         /* =====================================================
-           4. IDENTIFICA SE EXISTE UM VENCEDOR ÚNICO
-
-           QTD_GRUPOS_PRIMEIRO = 1
-               -> existe vencedor claro.
-
-           QTD_GRUPOS_PRIMEIRO > 1
-               -> houve empate.
+           4. IDENTIFICA O GRUPO VÁLIDO PARA CADA
+              NCM + CEST + CAMPO.
            ===================================================== */
         SELECT
             R.NCM,
+            R.CEST_REGRA,
             R.CAMPO_ATUALIZAR,
 
             COUNT(
@@ -113,29 +141,48 @@ USING (
                 END
             ) AS QTD_EMPRESAS_PADRAO,
 
-            COUNT(*) AS QTD_GRUPOS_EXISTENTES
+            MAX(
+                CASE
+                    WHEN R.RN_PRIORIDADE = 1
+                        THEN R.DATA_FONTE
+                END
+            ) AS DATA_FONTE,
+
+            MAX(
+                CASE
+                    WHEN R.RN_PRIORIDADE = 1
+                        THEN R.SEQUENCIA_FONTE
+                END
+            ) AS SEQUENCIA_FONTE,
+
+            MAX(
+                CASE
+                    WHEN R.RN_PRIORIDADE = 1
+                        THEN R.CHAVE_FONTE
+                END
+            ) AS CHAVE_FONTE
 
         FROM GRUPOS_RANKEADOS R
 
         GROUP BY
             R.NCM,
+            R.CEST_REGRA,
             R.CAMPO_ATUALIZAR
     ),
 
 
     PADROES_VALIDOS AS (
         /* =====================================================
-           5. SOMENTE CAMPOS SEM EMPATE
-
-           Se houver empate, o campo simplesmente não entra
-           no MERGE da TGFPRO.
+           5. SOMENTE CHAVES SEM EMPATE.
            ===================================================== */
         SELECT
             A.NCM,
+            A.CEST_REGRA,
             A.CAMPO_ATUALIZAR,
             A.GRUPO_CANDIDATO AS GRUPOICMS_NOVO,
-            A.QTD_EMPRESAS_PADRAO,
-            A.QTD_GRUPOS_EXISTENTES
+            A.DATA_FONTE,
+            A.SEQUENCIA_FONTE,
+            A.CHAVE_FONTE
 
         FROM ANALISE_PADRAO A
 
@@ -143,46 +190,99 @@ USING (
     ),
 
 
-    PADRAO_NCM AS (
+    PRODUTOS_CANDIDATOS AS (
         /* =====================================================
-           6. COLOCA GRUPOICMS E GRUPOICMS2 NA MESMA LINHA
+           6. ESCOLHE A REGRA PARA CADA PRODUTO.
+
+           Prioridade:
+           1) NCM + CEST exato;
+           2) regra que desconsidera CEST;
+           3) se não houver nenhuma das anteriores, usa a
+              primeira regra disponível pelo mesmo critério
+              de recência já utilizado no mapeamento.
            ===================================================== */
         SELECT
-            P.NCM,
+            P.CODPROD,
+            PV.CAMPO_ATUALIZAR,
+            PV.GRUPOICMS_NOVO,
+
+            ROW_NUMBER() OVER (
+                PARTITION BY
+                    P.CODPROD,
+                    PV.CAMPO_ATUALIZAR
+
+                ORDER BY
+                    CASE
+                        WHEN PV.CEST_REGRA <> 'DESCONSIDERA_CEST'
+                         AND PV.CEST_REGRA =
+                             NVL(TRIM(TO_CHAR(P.CODESPECST)), 'SEM_CEST')
+                            THEN 1
+
+                        WHEN PV.CEST_REGRA = 'DESCONSIDERA_CEST'
+                            THEN 2
+
+                        ELSE 3
+                    END,
+
+                    PV.DATA_FONTE DESC NULLS LAST,
+                    PV.SEQUENCIA_FONTE DESC NULLS LAST,
+                    PV.CHAVE_FONTE DESC NULLS LAST,
+                    PV.CEST_REGRA
+            ) AS RN
+
+        FROM TGFPRO P
+
+        INNER JOIN PADROES_VALIDOS PV
+            ON PV.NCM = P.NCM
+    ),
+
+
+    REGRA_PRODUTO AS (
+        SELECT
+            C.CODPROD,
+            C.CAMPO_ATUALIZAR,
+            C.GRUPOICMS_NOVO
+
+        FROM PRODUTOS_CANDIDATOS C
+
+        WHERE C.RN = 1
+    ),
+
+
+    PADRAO_PRODUTO AS (
+        /* =====================================================
+           7. TRANSFORMA AS REGRAS ESCOLHIDAS EM UMA LINHA
+              POR PRODUTO.
+           ===================================================== */
+        SELECT
+            R.CODPROD,
 
             MAX(
                 CASE
-                    WHEN P.CAMPO_ATUALIZAR = 'GRUPOICMS'
-                        THEN P.GRUPOICMS_NOVO
+                    WHEN R.CAMPO_ATUALIZAR = 'GRUPOICMS'
+                    THEN R.GRUPOICMS_NOVO
                 END
             ) AS GRUPOICMS_NOVO,
 
             MAX(
                 CASE
-                    WHEN P.CAMPO_ATUALIZAR = 'GRUPOICMS2'
-                        THEN P.GRUPOICMS_NOVO
+                    WHEN R.CAMPO_ATUALIZAR = 'GRUPOICMS2'
+                    THEN R.GRUPOICMS_NOVO
                 END
             ) AS GRUPOICMS2_NOVO
 
-        FROM PADROES_VALIDOS P
+        FROM REGRA_PRODUTO R
 
         GROUP BY
-            P.NCM
+            R.CODPROD
     )
 
-
-    /* =========================================================
-       7. TRANSFORMA O PADRÃO POR NCM EM PADRÃO POR PRODUTO
-       ========================================================= */
     SELECT
         P.CODPROD,
-        PAD.GRUPOICMS_NOVO,
-        PAD.GRUPOICMS2_NOVO
+        P.GRUPOICMS_NOVO,
+        P.GRUPOICMS2_NOVO
 
-    FROM TGFPRO P
-
-    INNER JOIN PADRAO_NCM PAD
-        ON PAD.NCM = P.NCM
+    FROM PADRAO_PRODUTO P
 
 ) SRC
 

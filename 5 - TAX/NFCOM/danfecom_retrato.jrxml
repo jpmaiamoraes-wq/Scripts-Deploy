@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="danfecom_retrato" pageWidth="595" pageHeight="842" columnWidth="567" leftMargin="14" rightMargin="14" topMargin="22" bottomMargin="22" whenResourceMissingType="Empty">
+	<property name="ireport.scriptlethandling" value="0"/>
+	<property name="ireport.encoding" value="ISO-8859-1"/>
+	<property name="ireport.zoom" value="1.5026296018031648"/>
+	<property name="ireport.x" value="0"/>
+	<property name="ireport.y" value="0"/>
+	<property name="br.com.sankhya.datasource.xml.query" value="SELECT XML FROM TGFNFE WHERE NUNOTA = $P{NUNOTA}"/>
+	<property name="br.com.sankhya.datasource.xml.date.pattern" value="yyyy-MM-dd"/>
+	<property name="br.com.sankhya.datasource.xml.number.pattern" value="#,##0.00"/>
+	<property name="br.com.sankhya.datasource.xml.locale" value="en_US"/>
+	<property name="ireport.definition"/>
+	<import value="net.sf.jasperreports.engine.*"/>
+	<import value="java.util.*"/>
+	<import value="br.com.sankhya.jasperfuncs.*"/>
+	<import value="net.sf.jasperreports.engine.data.*"/>
+	<import value="com.sankhya.util.*"/>
+	<parameter name="NUNOTA" class="java.math.BigDecimal"/>
+	<parameter name="DADOS_ADICIONAIS_TEXT" class="java.lang.String" isForPrompting="false">
+		<defaultValueExpression><![CDATA[""]]></defaultValueExpression>
+	</parameter>
+	<parameter name="IMPITENSNFE" class="java.math.BigDecimal" isForPrompting="false">
+		<defaultValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></defaultValueExpression>
+	</parameter>
+	<parameter name="ARQUIVO_LOGO" class="java.lang.String"/>
+	<parameter name="JDBC_CONNECTION" class="java.sql.Connection" isForPrompting="false">
+		<defaultValueExpression><![CDATA[]]></defaultValueExpression>
+	</parameter>
+	<parameter name="QRCODE_PIX" class="java.lang.Object"/>
+	<queryString language="xPath">
+		<![CDATA[//infNFCom]]>
+	</queryString>
+	<field name="TotalNota" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[total/ICMSTot/vNF]]></fieldDescription>
+	</field>
+	<field name="CodigoDestinatario" class="java.lang.String"/>
+	<field name="NomeRegiaoDestinatario" class="java.lang.String"/>
+	<field name="NumeroNota" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[ide/nNF]]></fieldDescription>
+	</field>
+	<field name="TipoEmissao" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[ide/tpEmis]]></fieldDescription>
+	</field>
+	<field name="BaseISS" class="java.math.BigDecimal"/>
+	<field name="ValorISS" class="java.math.BigDecimal"/>
+	<field name="RazaoSocialEmitente" class="java.lang.String">
+		<fieldDescription><![CDATA[emit/xNome]]></fieldDescription>
+	</field>
+	<field name="RazaoSocialDestinatario" class="java.lang.String">
+		<fieldDescription><![CDATA[dest/xNome]]></fieldDescription>
+	</field>
+	<field name="CnpjDest" class="java.lang.String">
+		<fieldDescription><![CDATA[dest/CNPJ]]></fieldDescription>
+	</field>
+	<field name="CpfDest" class="java.lang.String">
+		<fieldDescription><![CDATA[dest/CPF]]></fieldDescription>
+	</field>
+	<field name="tpAmb" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[ide/tpAmb]]></fieldDescription>
+	</field>
+	<field name="serie" class="java.lang.String">
+		<fieldDescription><![CDATA[ide/serie]]></fieldDescription>
+	</field>
+	<field name="DadosAdicionais" class="java.lang.String">
+		<fieldDescription><![CDATA[/NFCom/infNFCom/infAdic/infCpl]]></fieldDescription>
+	</field>
+	<field name="DadosAdicionaisFisco" class="java.lang.String">
+		<fieldDescription><![CDATA[/NFCom/infNFCom/infAdic/infAdFisco]]></fieldDescription>
+	</field>
+	<field name="BaseIssQn" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[total/ISSQNtot/vBC]]></fieldDescription>
+	</field>
+	<field name="InscricaoMunicipal" class="java.lang.String">
+		<fieldDescription><![CDATA[emit/IM]]></fieldDescription>
+	</field>
+	<field name="ValorIssQn" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[total/ISSQNtot/vISS]]></fieldDescription>
+	</field>
+	<field name="TotalServicos" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[total/ISSQNtot/vServ]]></fieldDescription>
+	</field>
+	<field name="dhCont" class="java.lang.String">
+		<fieldDescription><![CDATA[ide/dhCont]]></fieldDescription>
+	</field>
+	<field name="xJust" class="java.lang.String">
+		<fieldDescription><![CDATA[ide/xJust]]></fieldDescription>
+	</field>
+	<field name="vISSRet" class="java.math.BigDecimal">
+		<fieldDescription><![CDATA[total/ISSQNtot/vISSRet]]></fieldDescription>
+	</field>
+	<field name="codDebAuto" class="java.lang.String">
+		<fieldDescription><![CDATA[gFat/codDebAuto]]></fieldDescription>
+	</field>
+	<field name="codBarras" class="java.lang.String">
+		<fieldDescription><![CDATA[gFat/codBarras]]></fieldDescription>
+	</field>
+	<field name="infAdFisco" class="java.lang.String">
+		<fieldDescription><![CDATA[infAdic/infAdFisco]]></fieldDescription>
+	</field>
+	<variable name="InfCompl" class="java.lang.String">
+		<variableExpression><![CDATA[($F{vISSRet} != null ? "ISS Retido " + com.sankhya.util.BigDecimalUtil.formatCurrency($F{vISSRet}, 2) + "\n" : "")
++ ($F{DadosAdicionaisFisco} != null ? $F{DadosAdicionaisFisco} + "\n" : "")
++ ($F{DadosAdicionais} != null ? $F{DadosAdicionais} : "") + "\n" +
+($F{dhCont} != null ? $F{dhCont} + " - ": "") + ($F{xJust} != null ? $F{xJust} + "\n" : "")]]></variableExpression>
+	</variable>
+	<variable name="MAX_DADOS_ADIC" class="java.lang.Integer">
+		<variableExpression><![CDATA[850]]></variableExpression>
+	</variable>
+	<title>
+		<band splitType="Stretch"/>
+	</title>
+	<pageHeader>
+		<band splitType="Stretch"/>
+	</pageHeader>
+	<columnHeader>
+		<band splitType="Stretch"/>
+	</columnHeader>
+	<detail>
+		<band splitType="Stretch"/>
+	</detail>
+	<columnFooter>
+		<band splitType="Stretch"/>
+	</columnFooter>
+	<pageFooter>
+		<band height="263" splitType="Stretch">
+			<printWhenExpression><![CDATA[new Boolean( $V{PAGE_NUMBER}.intValue() == 1 )]]></printWhenExpression>
+			<rectangle radius="3">
+				<reportElement key="rectInfoComp" mode="Transparent" x="16" y="9" width="320" height="82" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true"/>
+			</rectangle>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement key="fieldInfoCompl" x="16" y="9" width="320" height="82"/>
+				<box leftPadding="1" bottomPadding="2" rightPadding="2"/>
+				<textElement>
+					<font fontName="Courier New" size="6" pdfFontName="Courier"/>
+				</textElement>
+				<textFieldExpression class="java.lang.String"><![CDATA[$V{InfCompl}]]></textFieldExpression>
+			</textField>
+			<rectangle radius="3">
+				<reportElement key="rectResFisco" mode="Transparent" x="336" y="9" width="230" height="82" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true"/>
+			</rectangle>
+			<staticText>
+				<reportElement key="staticText-66" x="16" y="2" width="320" height="6" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true"/>
+				<box leftPadding="1"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Courier New" size="5" isBold="true" pdfFontName="Courier-Bold"/>
+				</textElement>
+				<text><![CDATA[INFORMAÇÕES COMPLEMENTARES]]></text>
+			</staticText>
+			<staticText>
+				<reportElement key="staticText-71" x="336" y="2" width="228" height="7" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true"/>
+				<box leftPadding="2"/>
+				<textElement textAlignment="Left" verticalAlignment="Bottom">
+					<font fontName="Courier New" size="5" isBold="true" isItalic="false" pdfFontName="Courier"/>
+				</textElement>
+				<text><![CDATA[RESERVADO AO FISCO]]></text>
+			</staticText>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement key="textField-16" x="336" y="9" width="228" height="82"/>
+				<box topPadding="2" bottomPadding="3" rightPadding="3"/>
+				<textElement>
+					<font fontName="Courier New" size="6" pdfFontName="Courier"/>
+				</textElement>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{infAdFisco}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement key="staticText-66" x="16" y="101" width="148" height="6" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true"/>
+				<box leftPadding="1"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Courier New" size="5" isBold="true" pdfFontName="Courier-Bold"/>
+				</textElement>
+				<text><![CDATA[ÁREA DO CONTRIBUINTE E DETERMINAÇÕES DA ANATEL]]></text>
+			</staticText>
+			<rectangle radius="3">
+				<reportElement key="recIdentificadorDebAuto" mode="Transparent" x="16" y="107" width="148" height="16"/>
+			</rectangle>
+			<staticText>
+				<reportElement key="labelIdentificadorDebAuto" x="16" y="107" width="148" height="7"/>
+				<box topPadding="0" leftPadding="2"/>
+				<textElement textAlignment="Left" verticalAlignment="Bottom">
+					<font fontName="Courier New" size="5" pdfFontName="Courier"/>
+				</textElement>
+				<text><![CDATA[N° IDENTIFICADOR DE DÉBITO AUTOMÁTICO]]></text>
+			</staticText>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement key="fieldIdentificadorDebAuto" x="16" y="113" width="148" height="10"/>
+				<box leftPadding="1" bottomPadding="2" rightPadding="2"/>
+				<textElement>
+					<font fontName="Courier New" size="6" pdfFontName="Courier"/>
+				</textElement>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{codDebAuto}]]></textFieldExpression>
+			</textField>
+			<componentElement>
+				<reportElement x="17" y="140" width="319" height="25"/>
+				<jr:barbecue xmlns:jr="http://jasperreports.sourceforge.net/jasperreports/components" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports/components http://jasperreports.sourceforge.net/xsd/components.xsd" type="Code128" drawText="false" checksumRequired="false" barWidth="0" barHeight="40">
+					<jr:codeExpression><![CDATA[$F{codBarras}]]></jr:codeExpression>
+				</jr:barbecue>
+			</componentElement>
+			<image scaleImage="RealSize" hAlign="Center" vAlign="Middle">
+				<reportElement positionType="Float" x="490" y="99" width="70" height="70">
+					<printWhenExpression><![CDATA[$P{QRCODE_PIX} != null]]></printWhenExpression>
+				</reportElement>
+				<imageExpression class="java.awt.Image"><![CDATA[$P{QRCODE_PIX}]]></imageExpression>
+			</image>
+			<rectangle radius="3">
+				<reportElement key="rectInfoComp" mode="Transparent" x="14" y="180" width="552" height="82" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true"/>
+			</rectangle>
+			<staticText>
+				<reportElement key="staticText-66" x="14" y="173" width="402" height="6" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true"/>
+				<box leftPadding="1"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Courier New" size="5" isBold="true" pdfFontName="Courier-Bold"/>
+				</textElement>
+				<text><![CDATA[LOCAL PARA DETERMINAÇÕES DA ANATEL]]></text>
+			</staticText>
+			<staticText>
+				<reportElement key="staticText-74" x="336" y="9" width="230" height="82">
+					<printWhenExpression><![CDATA[Boolean.valueOf(com.sankhya.util.BigDecimalUtil.getValueOrZero($F{tpAmb}).intValue() != 1)]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Courier New" size="10" isBold="true" pdfFontName="Courier-Bold"/>
+				</textElement>
+				<text><![CDATA[EMITIDO EM
+AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL]]></text>
+			</staticText>
+			<rectangle radius="3">
+				<reportElement key="rectInfoComp" mode="Transparent" x="416" y="95" width="150" height="80" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true">
+					<printWhenExpression><![CDATA[$P{QRCODE_PIX} != null]]></printWhenExpression>
+				</reportElement>
+			</rectangle>
+			<staticText>
+				<reportElement key="staticText-66" x="416" y="107" width="60" height="52" isRemoveLineWhenBlank="true" isPrintInFirstWholeBand="true">
+					<printWhenExpression><![CDATA[$P{QRCODE_PIX} != null]]></printWhenExpression>
+				</reportElement>
+				<box leftPadding="1"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Courier New" size="5" isBold="true" pdfFontName="Courier-Bold"/>
+				</textElement>
+				<text><![CDATA[Pagar via PIX]]></text>
+			</staticText>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement key="fieldIdentificadorDebAuto" x="17" y="130" width="319" height="10"/>
+				<box leftPadding="1" bottomPadding="2" rightPadding="2"/>
+				<textElement>
+					<font fontName="Courier New" size="6" pdfFontName="Courier"/>
+				</textElement>
+				<textFieldExpression class="java.lang.String"><![CDATA[$F{codBarras}]]></textFieldExpression>
+			</textField>
+		</band>
+	</pageFooter>
+	<summary>
+		<band height="23" splitType="Stretch">
+			<subreport isUsingCache="true">
+				<reportElement key="danfecom_retrato_sub" positionType="Float" isPrintRepeatedValues="false" mode="Opaque" x="16" y="2" width="551" height="21"/>
+				<subreportParameter name="ARQUIVO_LOGO">
+					<subreportParameterExpression><![CDATA[$P{ARQUIVO_LOGO}]]></subreportParameterExpression>
+				</subreportParameter>
+				<subreportParameter name="JDBC_CONNECTION">
+					<subreportParameterExpression><![CDATA[$P{JDBC_CONNECTION}]]></subreportParameterExpression>
+				</subreportParameter>
+				<subreportParameter name="NUNOTA">
+					<subreportParameterExpression><![CDATA[$P{NUNOTA}]]></subreportParameterExpression>
+				</subreportParameter>
+				<subreportParameter name="IMPITENSNFE">
+					<subreportParameterExpression><![CDATA[$P{IMPITENSNFE}]]></subreportParameterExpression>
+				</subreportParameter>
+				<dataSourceExpression><![CDATA[((JRXmlDataSource) $P{REPORT_DATA_SOURCE}).dataSource("//infNFCom")]]></dataSourceExpression>
+				<subreportExpression class="java.lang.String"><![CDATA["./danfecom_retrato_sub.jasper"]]></subreportExpression>
+			</subreport>
+		</band>
+	</summary>
+</jasperReport>

@@ -1,0 +1,175 @@
+<layout-nota>
+  <painel orientacao="H">
+    <painel tamanhoRelativo="98.60834990059642" orientacao="V">
+      <painel tamanhoRelativo="66.93121693121694" orientacao="H">
+        <painel tamanhoRelativo="32.79352226720648" titulo="Cabeçalho">
+          <formulario>
+            <campo nome="NUNOTA" entidade="CabecalhoNota" order="1" />
+            <campo requerido="true" nome="CODEMP" entidade="CabecalhoNota" order="2" />
+            <campo requerido="true" nome="CODPARC" entidade="CabecalhoNota" order="3" />
+            <campo requerido="true" nome="CODTIPVENDA" entidade="CabecalhoNota" order="4" />
+            <campo requerido="true" nome="CODTIPOPER" entidade="CabecalhoNota" order="5" />
+            <campo nome="NUMNOTA" entidade="CabecalhoNota" order="6" />
+            <campo nome="SERIENOTA" entidade="CabecalhoNota" order="7" />
+            <campo nome="DTNEG" entidade="CabecalhoNota" order="8" />
+            <campo nome="DTPREVENT" entidade="CabecalhoNota" order="9" />
+            <campo nome="NUMCONTRATO" entidade="CabecalhoNota" order="10" />
+            <campo nome="CODVEND" entidade="CabecalhoNota" order="11" />
+            <campo requerido="false" editavel="true" nome="CODNAT" entidade="CabecalhoNota" order="12" />
+            <campo nome="CODCENCUS" entidade="CabecalhoNota" order="13" />
+            <campo nome="OBSERVACAO" entidade="CabecalhoNota" order="14" />
+            <campo nome="DTMOV" entidade="CabecalhoNota" order="15" />
+            <campo nome="HRMOV" entidade="CabecalhoNota" order="16" />
+          </formulario>
+        </painel>
+        <painel tamanhoRelativo="64.37246963562752" titulo="Itens">
+          <grade id="grd-itens" descricao="Itens" entidade="ItemNota" order="1">
+            <campo nome="CODPROD" entidade="ItemNota" />
+            <campo nome="DESCRPROD" entidade="Produto" />
+            <campo nome="CODIGONFCOM" entidade="ItemNota" />
+            <campo nome="INDDEVOLUCAONFCOM" entidade="ItemNota" />
+            <campo nome="QTDNEG" entidade="ItemNota" />
+            <campo nome="CODVOL" entidade="ItemNota" />
+            <campo nome="CODLOCALORIG" entidade="ItemNota" />
+            <campo nome="VLRUNIT" entidade="ItemNota" />
+            <campo nome="PERCDESC" entidade="ItemNota" />
+            <campo nome="VLRDESC" entidade="ItemNota" />
+            <campo nome="VLRTOT" entidade="ItemNota" />
+            <campo nome="NCM" entidade="ItemNota" />
+            <campo nome="CODTRIB" entidade="ItemNota" />
+            <campo nome="CSOSN" entidade="ItemNota" />
+            <campo nome="CODCFO" entidade="ItemNota" />
+            <campo nome="BASEICMS" entidade="ItemNota" />
+            <campo nome="CODMOTDESONERAICMS" entidade="ItemNota" />
+            <campo nome="BASICMMOD" entidade="ItemNota" />
+            <campo nome="VLRICMSANT" entidade="ItemNota" />
+            <campo nome="VLRICMSUFDEST" entidade="ItemNota" />
+            <campo nome="ALIQICMS" entidade="ItemNota" />
+            <campo nome="IDALIQICMS" entidade="ItemNota" />
+            <campo nome="VLRICMS" entidade="ItemNota" />
+            <campo nome="ALIQICMSRED" entidade="ItemNota" />
+            <campo nome="VLRSUBST" entidade="ItemNota" />
+            <campo nome="BASESUBSTIT" entidade="ItemNota" />
+            <campo nome="VLRSUBSTANT" entidade="ItemNota" />
+            <campo nome="BASESTEXTRANOTA" entidade="ItemNota" />
+            <campo nome="BASESUBSTSEMRED" entidade="ItemNota" />
+            <campo nome="CODANTECIPST" entidade="ItemNota" />
+            <campo nome="BASESUBSTITUNITORIG" entidade="ItemNota" />
+            <campo nome="PERCSTFCPINTANT" entidade="ItemNota" />
+            <campo nome="VLRSTEXTRANOTA" entidade="ItemNota" />
+            <campo nome="BASICMSTMOD" entidade="ItemNota" />
+            <campo nome="VLRSUBSTUNITORIG" entidade="ItemNota" />
+            <campo nome="BASESUBSTITANT" entidade="ItemNota" />
+            <campo nome="BASESTANT" entidade="ItemNota" />
+            <campo nome="BASESTFCPINTANT" entidade="ItemNota" />
+            <campo nome="BASESTUFDEST" entidade="ItemNota" />
+            <campo nome="VLRSTFCPINTANT" entidade="ItemNota" />
+            <campo nome="ALIQSTEXTRANOTA" entidade="ItemNota" />
+            <campo nome="ALIQIPI" entidade="ItemNota" />
+            <campo nome="CSTIPI" entidade="ItemNota" />
+            <campo nome="VLRIPI" entidade="ItemNota" />
+            <campo nome="BASEIPI" entidade="ItemNota" />
+            <campo nome="CODENQIPI" entidade="ItemNota" />
+          </grade>
+        </painel>
+      </painel>
+      <painel tamanhoRelativo="31.216931216931215" titulo="Rodapé">
+        <tabcontrol>
+          <tab titulo="Totais">
+            <formulario>
+              <campo nome="VLRNOTA" entidade="CabecalhoNota" />
+              <campo nome="VLRDESCTOT" entidade="CabecalhoNota" />
+              <campo nome="PERCDESC" entidade="CabecalhoNota" />
+              <campo nome="VLRDESCTOTITEM" entidade="CabecalhoNota" />
+            </formulario>
+          </tab>
+          <tab titulo="Transporte">
+            <formulario>
+              <campo nome="ORDEMCARGA" entidade="CabecalhoNota" />
+              <campo nome="CODPARCTRANSP" entidade="CabecalhoNota" />
+              <campo nome="QTDVOL" entidade="CabecalhoNota" />
+              <campo nome="VOLUME" entidade="CabecalhoNota" />
+              <campo nome="VLRFRETE" entidade="CabecalhoNota" />
+              <campo nome="BASEICMSFRETE" entidade="CabecalhoNota" />
+              <campo nome="ICMSFRETE" entidade="CabecalhoNota" />
+              <campo nome="VENCFRETE" entidade="CabecalhoNota" />
+              <campo nome="TIPFRETE" entidade="CabecalhoNota" />
+              <campo nome="CIF_FOB" entidade="CabecalhoNota" />
+              <campo nome="PESOBRUTO" entidade="CabecalhoNota" />
+            </formulario>
+          </tab>
+          <tab titulo="Impostos">
+            <formulario>
+              <campo editavel="false" nome="BASEICMS" entidade="CabecalhoNota" />
+              <campo editavel="false" nome="VLRICMS" entidade="CabecalhoNota" />
+              <campo nome="BASEISS" entidade="CabecalhoNota" />
+              <campo nome="VLRISS" entidade="CabecalhoNota" />
+              <campo nome="ISSRETIDO" entidade="CabecalhoNota" />
+              <campo nome="BASESUBSTIT" entidade="CabecalhoNota" />
+              <campo nome="VLRSUBST" entidade="CabecalhoNota" />
+              <campo nome="BASEIPI" entidade="CabecalhoNota" />
+              <campo nome="VLRIPI" entidade="CabecalhoNota" />
+            </formulario>
+          </tab>
+          <tab titulo="Reforma Tributária">
+            <grade id="grd-reforma-tributaria" descricao="Reforma Tributária" entidade="ImpostosReformaTrib" />
+          </tab>
+          <tab titulo="Financeiro">
+            <grade id="grd-finan" descricao="Financeiro" entidade="Financeiro">
+              <campo nome="NUFIN" entidade="Financeiro" />
+              <campo nome="DESDOBRAMENTO" entidade="Financeiro" />
+              <campo nome="DTVENC" entidade="Financeiro" />
+              <campo nome="VLRDESDOB" entidade="Financeiro" />
+              <campo nome="CODTIPTIT" entidade="Financeiro" />
+              <campo nome="DESCRTIPTIT" entidade="TipoTitulo" />
+              <campo nome="NOSSONUM" entidade="Financeiro" />
+              <campo nome="CODBCO" entidade="Financeiro" />
+              <campo nome="NOMEBCO" entidade="Banco" />
+              <campo nome="CODCTABCOINT" entidade="Financeiro" />
+              <campo nome="DESCRICAO" entidade="ContaBancaria" />
+              <campo nome="VLRBAIXA" entidade="Financeiro" />
+              <campo nome="CODTIPOPERBAIXA" entidade="Financeiro" />
+              <campo nome="CODUSUBAIXA" entidade="Financeiro" />
+              <campo nome="DHBAIXA" entidade="Financeiro" />
+              <campo nome="CTABCOBAIXA" entidade="Financeiro" />
+              <campo nome="ALIQICMS" entidade="Financeiro" />
+              <campo nome="BASEICMS" entidade="Financeiro" />
+              <campo nome="VLRICMS" entidade="Financeiro" />
+              <campo nome="ISSRETIDO" entidade="Financeiro" />
+              <campo nome="VLRISS" entidade="Financeiro" />
+            </grade>
+          </tab>
+          <tab titulo="NFCom">
+            <formulario>
+              <campo nome="CHAVENFCOM" entidade="CabecalhoNota" />
+              <campo nome="TPAMBNFCOM" entidade="CabecalhoNota" />
+              <campo nome="TPEMISNFCOM" entidade="CabecalhoNota" />
+              <campo nome="NULOTENFCOM" entidade="CabecalhoNota" />
+              <campo nome="NFCOM" entidade="CabecalhoNota" />
+              <campo nome="NUMPROTOCNFCOM" entidade="CabecalhoNota" />
+              <campo nome="SITUACAONFCOM" entidade="CabecalhoNota" />
+              <campo nome="STATUSNFCOM" entidade="CabecalhoNota" />
+            </formulario>
+          </tab>
+        </tabcontrol>
+      </painel>
+    </painel>
+  </painel>
+  <defaults>
+    <campo entidade="CabecalhoNota" nome="CODEMP">
+      <expressao tipo="variavel">${usuario.empresa}</expressao>
+    </campo>
+    <campo entidade="CabecalhoNota" nome="CODCENCUS">
+      <expressao tipo="variavel">${usuario.centroresultado}</expressao>
+    </campo>
+    <campo entidade="CabecalhoNota" nome="CODVEND">
+      <expressao tipo="variavel">${usuario.vendedor}</expressao>
+    </campo>
+    <campo entidade="CabecalhoNota" nome="NUMNOTA">
+      <expressao tipo="literal">0</expressao>
+    </campo>
+    <campo entidade="CabecalhoNota" nome="DTNEG">
+      <expressao tipo="variavel">${data}</expressao>
+    </campo>
+  </defaults>
+</layout-nota>

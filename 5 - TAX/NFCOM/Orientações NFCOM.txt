@@ -1,0 +1,22 @@
+>> SERVICO
+Tipo de Utilização
+Cód. Item NFCom
+Calcula FUST | FUNTTEL
+Tem ICMS
+PIS | COFINS
+
+>> EMPRESA
+Aliq. FUST | FUNTTEL
+Configuração aba NFCOM
+
+>> PARCEIROS
+Código de identificação do consumidor ou assinante
+Tipo Cliente de Serviços de Comunicação
+Estabelecimento para conversão de CFOP
+
+>> PREFERÊNCIAS
+UTILCAMPOCT -> ATIVAR CASO TENHA SERVIÇO COM A OPÇÃO 1 NO TIPO DE UTILIZAÇÃO
+
+>> IMPORTAR O IREPORT NO MODELO DE NFCOM
+
+>> FAZER O INSERT NA TABELA DE CONTRATOS PARA TESTE

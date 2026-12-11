@@ -1,0 +1,54 @@
+MERGE INTO TGFPRO PRO
+USING (
+    WITH PISRankeado AS (
+        SELECT
+            P.NCM,
+            P.CSTPIS,
+            P.DATA,
+            ROW_NUMBER() OVER (
+                PARTITION BY P.NCM
+                ORDER BY
+                    P.DATA DESC NULLS LAST,
+                    P.ROWID DESC
+            ) AS RN
+        FROM TTKPITI P
+        WHERE P.CFOP IN (
+            '5101', '5102', '5401', '5402', '5403', '5404', '5405', '5409',
+            '5651', '5652', '5653', '5654', '5655', '5656',
+            '6101', '6102', '6103', '6104', '6105', '6107', '6108',
+            '6401', '6402', '6403', '6404', '6405',
+            '6651', '6652', '6653', '6654', '6655', '6656'
+        )
+    ),
+
+    RegraPIS AS (
+        SELECT
+            NCM,
+            CSTPIS,
+            CASE
+                WHEN CSTPIS = 1 THEN 'TODOS'
+                WHEN CSTPIS = 2 THEN 'ALIQDIF'
+                WHEN CSTPIS = 4 THEN 'MONOFASICO'
+                WHEN CSTPIS = 6 THEN 'ALIQZERO'
+                WHEN CSTPIS = 7 THEN 'ISENTO'
+                ELSE 'TODOS'
+            END AS GRUPO
+        FROM PISRankeado
+        WHERE RN = 1
+    )
+
+    SELECT
+        NCM,
+        CSTPIS,
+        GRUPO
+    FROM RegraPIS
+) REG
+ON (
+    TRIM(PRO.NCM) = TRIM(REG.NCM)
+)
+
+WHEN MATCHED THEN
+    UPDATE SET
+        PRO.GRUPOPIS    = REG.GRUPO,
+        PRO.GRUPOCOFINS = REG.GRUPO
+;

@@ -35,7 +35,7 @@ WITH RegrasRankeadas AS (
         END AS TIPO_ORIGEM,
 
         AD.INDFINAL,
-        AD.CSTCSOSN,
+        AD.CST_COMPARACAO,
         AD.TIPORESTRICAO,
 
         TO_NUMBER(
@@ -50,6 +50,8 @@ WITH RegrasRankeadas AS (
         AD.PERREDBCST,
         AD.PERCDIF,
         AD.MOTDESICMS,
+        AD.ALIQICMSFCP,
+        AD.ALIQSUBTRIB,
 
         AD.DATA      AS DATA_FONTE,
         AD.SEQUENCIA AS SEQUENCIA_FONTE,
@@ -57,9 +59,9 @@ WITH RegrasRankeadas AS (
         ROWIDTOCHAR(AD.ROWID) AS ROWID_FONTE,
 
         /* =====================================================
-           PRIMEIRA PRIORIZAÇÃO
+           PRIMEIRA PRIORIZAÃ‡ÃƒO
 
-           Última regra de CADA ORIGEM REAL
+           Ãšltima regra de CADA ORIGEM REAL
            por NCM / UFDEST / INDFINAL
            ===================================================== */
         ROW_NUMBER() OVER (
@@ -91,9 +93,10 @@ WITH RegrasRankeadas AS (
     FROM AD_TTKREGRAS AD
 
     WHERE AD.INDFINAL IN (0, 1)
-      AND AD.CSTCSOSN IS NOT NULL
+      AND AD.CST_COMPARACAO IS NOT NULL
       AND AD.TIPORESTRICAO IS NOT NULL
       AND AD.CODRESTRICAO IS NOT NULL
+      AND AD.STATUS_REGRA NOT IN ('OK', 'POSSIVEL ERRO')
 ),
 
 UltimasRegras AS (
@@ -105,13 +108,13 @@ UltimasRegras AS (
 
 UltimasRegrasTipoOrigem AS (
     /* =========================================================
-       SEGUNDA PRIORIZAÇÃO
+       SEGUNDA PRIORIZAÃ‡ÃƒO
 
-       Depois da última regra de cada ORIGEM REAL,
+       Depois da Ãºltima regra de cada ORIGEM REAL,
        escolhe:
 
-       - última NACIONAL
-       - última ESTRANGEIRA
+       - Ãºltima NACIONAL
+       - Ãºltima ESTRANGEIRA
 
        para cada NCM / UFDEST / INDFINAL.
        ========================================================= */
@@ -151,7 +154,7 @@ ResumoRegras AS (
        Caso exista nacional:
            campos normais -> NACIONAL
 
-       Caso NÃO exista nacional:
+       Caso NÃƒO exista nacional:
            campos normais -> ESTRANGEIRA
            ALIQICMS       -> AD_ALIQ_ICMS_UF
 
@@ -169,7 +172,7 @@ ResumoRegras AS (
         R.NCM,
 
         /* =====================================================
-           EXISTÊNCIA DOS INDFINAL
+           EXISTÃŠNCIA DOS INDFINAL
            ===================================================== */
 
         MAX(
@@ -187,7 +190,7 @@ ResumoRegras AS (
         ) AS POSSUI_INDFINAL_1,
 
         /* =====================================================
-           EXISTÊNCIA DE ORIGEM NACIONAL
+           EXISTÃŠNCIA DE ORIGEM NACIONAL
            ===================================================== */
 
         MAX(
@@ -214,7 +217,7 @@ ResumoRegras AS (
            CAMPOS ESTRUTURAIS
 
            NACIONAL
-               ↓
+               â†“
            ESTRANGEIRA
            ===================================================== */
 
@@ -223,14 +226,14 @@ ResumoRegras AS (
                 CASE
                     WHEN R.INDFINAL = 0
                      AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
-                        THEN R.CSTCSOSN
+                        THEN R.CST_COMPARACAO
                 END
             ),
             MAX(
                 CASE
                     WHEN R.INDFINAL = 0
                      AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
-                        THEN R.CSTCSOSN
+                        THEN R.CST_COMPARACAO
                 END
             )
         ) AS CST_INDFINAL_0,
@@ -298,11 +301,34 @@ ResumoRegras AS (
            SE EXISTE NACIONAL:
                usa ALIQICMS da nacional
 
-           SE NÃO EXISTE NACIONAL:
-               usa alíquota padrão UFORIG x UFDEST
+           SE NÃƒO EXISTE NACIONAL:
+               usa alÃ­quota padrÃ£o UFORIG x UFDEST
            ===================================================== */
 
         CASE
+            /*
+               CST/CSOSN sem destaque de alÃ­quota prÃ³pria.
+               A exceÃ§Ã£o tem prioridade sobre a alÃ­quota padrÃ£o
+               interestadual da AD_ALIQ_ICMS_UF.
+            */
+            WHEN COALESCE(
+                MAX(
+                    CASE
+                        WHEN R.INDFINAL = 0
+                         AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
+                            THEN R.CST_COMPARACAO
+                    END
+                ),
+                MAX(
+                    CASE
+                        WHEN R.INDFINAL = 0
+                         AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
+                            THEN R.CST_COMPARACAO
+                    END
+                )
+            ) IN (40, 41, 60)
+            THEN 0
+
             WHEN MAX(
                 CASE
                     WHEN R.INDFINAL = 0
@@ -331,6 +357,41 @@ ResumoRegras AS (
            Nacional primeiro.
            Estrangeira como fallback.
            ===================================================== */
+        COALESCE(
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 0
+                     AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
+                        THEN R.ALIQICMSFCP
+                END
+            ),
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 0
+                     AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
+                        THEN R.ALIQICMSFCP
+                END
+            )
+        ) AS ALIQICMSFCP_0,
+
+        COALESCE(
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 0
+                     AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
+                        THEN R.ALIQSUBTRIB
+                END
+            ),
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 0
+                     AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
+                        THEN R.ALIQSUBTRIB
+                END
+            )
+        ) AS ALIQSUBTRIB_0,
+
+
 
         COALESCE(
             MAX(
@@ -436,7 +497,7 @@ ResumoRegras AS (
 
 
         /* =====================================================
-           CAMPOS ESPECÍFICOS DA ORIGEM ESTRANGEIRA
+           CAMPOS ESPECÃFICOS DA ORIGEM ESTRANGEIRA
            ===================================================== */
 
         MAX(
@@ -539,14 +600,14 @@ ResumoRegras AS (
                 CASE
                     WHEN R.INDFINAL = 1
                      AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
-                        THEN R.CSTCSOSN
+                        THEN R.CST_COMPARACAO
                 END
             ),
             MAX(
                 CASE
                     WHEN R.INDFINAL = 1
                      AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
-                        THEN R.CSTCSOSN
+                        THEN R.CST_COMPARACAO
                 END
             )
         ) AS CST_INDFINAL_1,
@@ -613,6 +674,29 @@ ResumoRegras AS (
            ===================================================== */
 
         CASE
+            /*
+               CST/CSOSN sem destaque de alÃ­quota prÃ³pria.
+               A exceÃ§Ã£o tem prioridade sobre a alÃ­quota padrÃ£o
+               interestadual da AD_ALIQ_ICMS_UF.
+            */
+            WHEN COALESCE(
+                MAX(
+                    CASE
+                        WHEN R.INDFINAL = 1
+                         AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
+                            THEN R.CST_COMPARACAO
+                    END
+                ),
+                MAX(
+                    CASE
+                        WHEN R.INDFINAL = 1
+                         AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
+                            THEN R.CST_COMPARACAO
+                    END
+                )
+            ) IN (40, 41, 60)
+            THEN 0
+
             WHEN MAX(
                 CASE
                     WHEN R.INDFINAL = 1
@@ -638,6 +722,39 @@ ResumoRegras AS (
         /* =====================================================
            DEMAIS CAMPOS NORMAIS - INDFINAL 1
            ===================================================== */
+        COALESCE(
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 1
+                     AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
+                        THEN R.ALIQICMSFCP
+                END
+            ),
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 1
+                     AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
+                        THEN R.ALIQICMSFCP
+                END
+            )
+        ) AS ALIQICMSFCP_1,
+
+        COALESCE(
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 1
+                     AND R.TIPO_ORIGEM <> 'ESTRANGEIRA'
+                        THEN R.ALIQSUBTRIB
+                END
+            ),
+            MAX(
+                CASE
+                    WHEN R.INDFINAL = 1
+                     AND R.TIPO_ORIGEM = 'ESTRANGEIRA'
+                        THEN R.ALIQSUBTRIB
+                END
+            )
+        ) AS ALIQSUBTRIB_1,
 
         COALESCE(
             MAX(
@@ -838,7 +955,7 @@ ResumoRegras AS (
     FROM UltimasRegrasTipoOrigem R
 
     /* =========================================================
-       TABELA DAS ALÍQUOTAS PADRÃO
+       TABELA DAS ALÃQUOTAS PADRÃƒO
 
        Uma linha por:
        UFORIG + UFDEST
@@ -883,6 +1000,8 @@ VerificaTGFICM AS (
                                   ICM.CSOSN
                               )
                           ) = 0
+                      AND NVL(ICM.ALIQUOTA, 0)
+                            = NVL(R.ALIQICMS_0, 0)
                  )
                 THEN 1
 
@@ -915,6 +1034,8 @@ RegrasGeradas AS (
 
         R.MODBCICMS_0       AS MODBCICMS,
         R.ALIQICMS_0        AS ALIQICMS,
+        R.ALIQICMSFCP_0     AS ALIQICMSFCP,
+        R.ALIQSUBTRIB_0     AS ALIQSUBTRIB,
         R.PERREDBCICMS_0    AS PERREDBCICMS,
         R.MVA_0             AS MVA,
 
@@ -963,6 +1084,8 @@ RegrasGeradas AS (
 
         R.MODBCICMS_1       AS MODBCICMS,
         R.ALIQICMS_1        AS ALIQICMS,
+        R.ALIQICMSFCP_1     AS ALIQICMSFCP,
+        R.ALIQSUBTRIB_1     AS ALIQSUBTRIB,
         R.PERREDBCICMS_1    AS PERREDBCICMS,
         R.MVA_1             AS MVA,
 
@@ -1013,6 +1136,8 @@ RegrasGeradas AS (
 
         R.MODBCICMS_0       AS MODBCICMS,
         R.ALIQICMS_0        AS ALIQICMS,
+        R.ALIQICMSFCP_0     AS ALIQICMSFCP,
+        R.ALIQSUBTRIB_0     AS ALIQSUBTRIB,
         R.PERREDBCICMS_0    AS PERREDBCICMS,
         R.MVA_0             AS MVA,
 
@@ -1043,6 +1168,9 @@ RegrasGeradas AS (
 
     /* =========================================================
        4. INDFINAL 0 E 1 COM CST DIFERENTE
+
+       A regra específica de consumidor final usa sempre
+       o grupo principal do INDFINAL 0.
        ========================================================= */
 
     SELECT
@@ -1057,20 +1185,13 @@ RegrasGeradas AS (
         'N' AS TIPRESTRICAO_INSERT,
         -1  AS CODRESTRICAO_INSERT,
 
-        CASE
-            WHEN R.CST_00_EXISTE_TGFICM = 1
-                THEN R.TIPORESTRICAO_1
-            ELSE R.TIPORESTRICAO_0
-        END AS TIPRESTRICAO2_INSERT,
-
-        CASE
-            WHEN R.CST_00_EXISTE_TGFICM = 1
-                THEN R.CODRESTRICAO_1
-            ELSE R.CODRESTRICAO_0
-        END AS CODRESTRICAO2_INSERT,
+        R.TIPORESTRICAO_0 AS TIPRESTRICAO2_INSERT,
+        R.CODRESTRICAO_0  AS CODRESTRICAO2_INSERT,
 
         R.MODBCICMS_1       AS MODBCICMS,
         R.ALIQICMS_1        AS ALIQICMS,
+        R.ALIQICMSFCP_1     AS ALIQICMSFCP,
+        R.ALIQSUBTRIB_1     AS ALIQSUBTRIB,
         R.PERREDBCICMS_1    AS PERREDBCICMS,
         R.MVA_1             AS MVA,
 
@@ -1095,24 +1216,14 @@ RegrasGeradas AS (
       AND NVL(R.CST_INDFINAL_0, -999)
           <> NVL(R.CST_INDFINAL_1, -999)
 
-      AND (
-            (
-                R.CST_00_EXISTE_TGFICM = 0
-                AND R.TIPORESTRICAO_0 IS NOT NULL
-                AND R.CODRESTRICAO_0 IS NOT NULL
-            )
-         OR (
-                R.CST_00_EXISTE_TGFICM = 1
-                AND R.TIPORESTRICAO_1 IS NOT NULL
-                AND R.CODRESTRICAO_1 IS NOT NULL
-            )
-          )
+      AND R.TIPORESTRICAO_0 IS NOT NULL
+      AND R.CODRESTRICAO_0 IS NOT NULL
 ),
 
 RegrasFiltradas AS (
     /* =========================================================
        Remove linha totalmente vazia quando existir outra
-       regra equivalente com parâmetros preenchidos.
+       regra equivalente com parÃ¢metros preenchidos.
        ========================================================= */
 
     SELECT
@@ -1123,6 +1234,8 @@ RegrasFiltradas AS (
     WHERE NOT (
         R.MODBCICMS       IS NULL
         AND R.ALIQICMS        IS NULL
+        AND R.ALIQICMSFCP IS NULL
+        AND R.ALIQSUBTRIB IS NULL
         AND R.PERREDBCICMS    IS NULL
         AND R.MVA              IS NULL
         AND R.ALIQESTRANGEIRA IS NULL
@@ -1171,6 +1284,8 @@ RegrasFiltradas AS (
               AND (
                      X.MODBCICMS       IS NOT NULL
                   OR X.ALIQICMS        IS NOT NULL
+                  OR X.ALIQICMSFCP     IS NOT NULL
+                  OR X.ALIQSUBTRIB     IS NOT NULL
                   OR X.PERREDBCICMS    IS NOT NULL
                   OR X.MVA              IS NOT NULL
                   OR X.ALIQESTRANGEIRA IS NOT NULL
@@ -1186,10 +1301,10 @@ RegrasFiltradas AS (
 
 RegrasPriorizadas AS (
     /* =========================================================
-       DEDUPLICAÇÃO FINAL
+       DEDUPLICAÃ‡ÃƒO FINAL
 
-       Mantém a lógica original:
-       não inclui NCM na chave final da TGFICM.
+       MantÃ©m a lÃ³gica original:
+       nÃ£o inclui NCM na chave final da TGFICM.
        ========================================================= */
 
     SELECT
@@ -1229,6 +1344,8 @@ RegrasSemDuplicidade AS (
 
         R.MODBCICMS,
         R.ALIQICMS,
+        R.ALIQICMSFCP,
+        R.ALIQSUBTRIB,
         R.PERREDBCICMS,
         R.MVA,
 
@@ -1267,6 +1384,8 @@ SELECT
 
     MODBCICMS,
     ALIQICMS,
+    ALIQICMSFCP,
+    ALIQSUBTRIB,
     PERREDBCICMS,
     MVA,
 
@@ -1286,4 +1405,4 @@ ORDER BY
     TIPRESTRICAO,
     CODRESTRICAO,
     TIPRESTRICAO2,
-    CODRESTRICAO2;
+    CODRESTRICAO2

@@ -82,3 +82,66 @@ SELECT * FROM (
 ) 
 WHERE RANK_SUGESTAO = 1 -- Pega apenas a primeira cidade encontrada para aquele país
 ORDER BY RAZAOSOCIAL;
+
+MERGE INTO TGFPAR P
+USING (
+    SELECT
+        CODPARC,
+        CODCID_SUGERIDO
+    FROM (
+        SELECT
+            BASE.CODPARC,
+            BASE.CODCID_SUGERIDO,
+            ROW_NUMBER() OVER (
+                PARTITION BY BASE.CODPARC
+                ORDER BY BASE.CODCID_SUGERIDO
+            ) AS RN
+        FROM (
+            SELECT DISTINCT
+                PAR.CODPARC,
+                CID.CODCID AS CODCID_SUGERIDO
+            FROM TGFCAB C
+            JOIN TGFNFE X
+                ON X.CHAVENFE = C.CHAVENFE
+
+            JOIN TGFPAR PAR
+                ON PAR.CODPARC = C.CODPARC
+
+            CROSS JOIN XMLTABLE(
+                XMLNAMESPACES(
+                    DEFAULT 'http://www.portalfiscal.inf.br/nfe'
+                ),
+                '(/nfeProc/NFe/infNFe/dest | /NFe/infNFe/dest)'
+                PASSING XMLTYPE(X.XML)
+                COLUMNS
+                    PAIS_XML VARCHAR2(100) PATH 'enderDest/xPais'
+            ) XT
+
+            JOIN TSIPAI PAI
+                ON UTL_MATCH.JARO_WINKLER_SIMILARITY(
+                       UPPER(PAI.DESCRICAO),
+                       UPPER(XT.PAIS_XML)
+                   ) > 80
+
+            JOIN TSIUFS UFS
+                ON UFS.CODPAIS = PAI.CODPAIS
+
+            JOIN TSICID CID
+                ON CID.UF = UFS.CODUF
+
+            WHERE PAI.CODPAIS <> 55
+              AND PAR.CODCID = 16331
+        ) BASE
+    )
+    WHERE RN = 1
+) SRC
+
+ON (
+    SRC.CODPARC = P.CODPARC
+)
+
+WHEN MATCHED THEN
+    UPDATE SET
+        P.CODCID = SRC.CODCID_SUGERIDO
+
+    WHERE NVL(P.CODCID, -1) <> NVL(SRC.CODCID_SUGERIDO, -1);

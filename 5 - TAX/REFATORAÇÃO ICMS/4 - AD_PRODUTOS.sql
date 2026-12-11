@@ -9,13 +9,19 @@ WITH RegrasRankeadas AS (
         AD.NCM,
 
         CASE
+            WHEN AD.CST_COMPARACAO IN (10, 30, 70)
+                THEN NVL(TRIM(TO_CHAR(AD.CEST)), 'SEM_CEST')
+            ELSE 'DESCONSIDERA_CEST'
+        END AS CEST_REGRA,
+
+        CASE
             WHEN AD.CLASSIFICACAO = 'FORA_ESTADO'
                 THEN NVL(TO_CHAR(AD.ORIGEM), 'SEM_ORIGEM')
             ELSE 'DESCONSIDERA_ORIGEM'
         END AS ORIGEM_REGRA,
 
         AD.INDFINAL,
-        AD.CSTCSOSN,
+        AD.CST_COMPARACAO,
         AD.TIPORESTRICAO,
 
         TO_NUMBER(
@@ -49,6 +55,12 @@ WITH RegrasRankeadas AS (
                 AD.NCM,
 
                 CASE
+                    WHEN AD.CST_COMPARACAO IN (10, 30, 70)
+                        THEN NVL(TRIM(TO_CHAR(AD.CEST)), 'SEM_CEST')
+                    ELSE 'DESCONSIDERA_CEST'
+                END,
+
+                CASE
                     WHEN AD.CLASSIFICACAO = 'FORA_ESTADO'
                         THEN NVL(
                             TO_CHAR(AD.ORIGEM),
@@ -69,9 +81,10 @@ WITH RegrasRankeadas AS (
     FROM AD_TTKREGRAS AD
 
     WHERE AD.INDFINAL IN (0, 1)
-      AND AD.CSTCSOSN IS NOT NULL
+      AND AD.CST_COMPARACAO IS NOT NULL
       AND AD.TIPORESTRICAO IS NOT NULL
       AND AD.CODRESTRICAO IS NOT NULL
+      AND AD.STATUS_REGRA NOT IN ('OK', 'POSSIVEL ERRO')
 ),
 
 UltimasRegras AS (
@@ -96,6 +109,7 @@ ResumoRegras AS (
         R.UFORIG,
         R.UFDEST,
         R.NCM,
+        R.CEST_REGRA,
         R.ORIGEM_REGRA,
 
         MAX(
@@ -117,7 +131,7 @@ ResumoRegras AS (
         MAX(
             CASE
                 WHEN R.INDFINAL = 0
-                    THEN R.CSTCSOSN
+                    THEN R.CST_COMPARACAO
             END
         ) AS CST_INDFINAL_0,
 
@@ -224,7 +238,7 @@ ResumoRegras AS (
         MAX(
             CASE
                 WHEN R.INDFINAL = 1
-                    THEN R.CSTCSOSN
+                    THEN R.CST_COMPARACAO
             END
         ) AS CST_INDFINAL_1,
 
@@ -334,6 +348,7 @@ ResumoRegras AS (
         R.UFORIG,
         R.UFDEST,
         R.NCM,
+        R.CEST_REGRA,
         R.ORIGEM_REGRA
 ),
 
@@ -366,6 +381,9 @@ VerificaTGFICM AS (
                       AND TO_NUMBER(
                               NVL(ICM.CODTRIB, ICM.CSOSN)
                           ) = 0
+                          
+                     AND NVL(ICM.ALIQUOTA, 0)
+                         = NVL(R.ALIQICMS_0, 0)
                  )
                 THEN 1
             ELSE 0
@@ -383,6 +401,7 @@ RegrasGeradas AS (
         R.CPFCNPJORIG,
         R.CLASSIFICACAO,
         R.NCM,
+        R.CEST_REGRA,
         R.UFORIG,
         R.UFDEST,
         R.ORIGEM_REGRA,
@@ -426,6 +445,7 @@ RegrasGeradas AS (
         R.CPFCNPJORIG,
         R.CLASSIFICACAO,
         R.NCM,
+        R.CEST_REGRA,
         R.UFORIG,
         R.UFDEST,
         R.ORIGEM_REGRA,
@@ -472,6 +492,7 @@ RegrasGeradas AS (
         R.CPFCNPJORIG,
         R.CLASSIFICACAO,
         R.NCM,
+        R.CEST_REGRA,
         R.UFORIG,
         R.UFDEST,
         R.ORIGEM_REGRA,
@@ -514,16 +535,14 @@ RegrasGeradas AS (
 
            Os parâmetros são do INDFINAL 1.
 
-           Normalmente, a segunda restrição recebe o grupo
+           A segunda restrição recebe sempre o grupo
            principal do INDFINAL 0.
-
-           Quando o CST do 0 for 00 e já existir na TGFICM,
-           utiliza o grupo do INDFINAL 1.
     */
     SELECT
         R.CPFCNPJORIG,
         R.CLASSIFICACAO,
         R.NCM,
+        R.CEST_REGRA,
         R.UFORIG,
         R.UFDEST,
         R.ORIGEM_REGRA,
@@ -533,17 +552,8 @@ RegrasGeradas AS (
         'N' AS TIPRESTRICAO_INSERT,
         -1  AS CODRESTRICAO_INSERT,
 
-        CASE
-            WHEN R.CST_00_EXISTE_TGFICM = 1
-                THEN R.TIPORESTRICAO_1
-            ELSE R.TIPORESTRICAO_0
-        END AS TIPRESTRICAO2_INSERT,
-
-        CASE
-            WHEN R.CST_00_EXISTE_TGFICM = 1
-                THEN R.CODRESTRICAO_1
-            ELSE R.CODRESTRICAO_0
-        END AS CODRESTRICAO2_INSERT,
+        R.TIPORESTRICAO_0 AS TIPRESTRICAO2_INSERT,
+        R.CODRESTRICAO_0  AS CODRESTRICAO2_INSERT,
 
         R.MODBCICMS_1    AS MODBCICMS,
         R.ALIQICMS_1     AS ALIQICMS,
@@ -567,18 +577,8 @@ RegrasGeradas AS (
       AND NVL(R.CST_INDFINAL_0, -999)
           <> NVL(R.CST_INDFINAL_1, -999)
 
-      AND (
-            (
-                R.CST_00_EXISTE_TGFICM = 0
-                AND R.TIPORESTRICAO_0 IS NOT NULL
-                AND R.CODRESTRICAO_0 IS NOT NULL
-            )
-         OR (
-                R.CST_00_EXISTE_TGFICM = 1
-                AND R.TIPORESTRICAO_1 IS NOT NULL
-                AND R.CODRESTRICAO_1 IS NOT NULL
-            )
-          )
+      AND R.TIPORESTRICAO_0 IS NOT NULL
+      AND R.CODRESTRICAO_0 IS NOT NULL
 ),
 
 RegrasFiltradas AS (
@@ -661,6 +661,7 @@ RegrasFiltradas AS (
     SELECT
         R.CPFCNPJORIG,
         R.NCM,
+        R.CEST_REGRA,
         R.UFORIG,
         R.UFDEST,
 
@@ -714,6 +715,7 @@ ImpactosUnicos AS (
     SELECT DISTINCT
         I.CPFCNPJORIG,
         I.NCM,
+        I.CEST_REGRA,
         I.UFORIG,
         I.UFDEST,
         I.CODTRIB,
@@ -724,7 +726,11 @@ ImpactosUnicos AS (
         I.CODRESTRICAO2,
 
         I.CAMPO_ATUALIZAR,
-        I.GRUPOICMS_NOVO
+        I.GRUPOICMS_NOVO,
+
+        I.DATA_FONTE,
+        I.SEQUENCIA_FONTE,
+        I.CHAVE_FONTE
 
     FROM ImpactoRestricoes I
 
@@ -740,6 +746,7 @@ QuantidadeGrupos AS (
     SELECT
         I.CPFCNPJORIG,
         I.NCM,
+        I.CEST_REGRA,
         I.CAMPO_ATUALIZAR,
 
         COUNT(
@@ -751,12 +758,14 @@ QuantidadeGrupos AS (
     GROUP BY
         I.CPFCNPJORIG,
         I.NCM,
+        I.CEST_REGRA,
         I.CAMPO_ATUALIZAR
 )
 
 SELECT
     I.CPFCNPJORIG,
     I.NCM,
+    I.CEST_REGRA,
     I.UFORIG,
     I.UFDEST,
 
@@ -783,6 +792,10 @@ SELECT
         'FM99999999999999999990'
     ) AS GRUPOICMS_NOVO,
 
+    I.DATA_FONTE,
+    I.SEQUENCIA_FONTE,
+    I.CHAVE_FONTE,
+
     CASE
         WHEN Q.QTD_GRUPOS > 1
             THEN 'REVISAR'
@@ -792,8 +805,9 @@ SELECT
 FROM ImpactosUnicos I
 
 INNER JOIN QuantidadeGrupos Q
-    ON Q.CPFCNPJORIG    = I.CPFCNPJORIG
-   AND Q.NCM            = I.NCM
+    ON Q.CPFCNPJORIG     = I.CPFCNPJORIG
+   AND Q.NCM             = I.NCM
+   AND Q.CEST_REGRA      = I.CEST_REGRA
    AND Q.CAMPO_ATUALIZAR = I.CAMPO_ATUALIZAR
 
 ORDER BY
@@ -803,6 +817,7 @@ ORDER BY
     END,
     I.CPFCNPJORIG,
     I.NCM,
+    I.CEST_REGRA,
     I.CAMPO_ATUALIZAR,
     I.UFORIG,
     I.UFDEST,

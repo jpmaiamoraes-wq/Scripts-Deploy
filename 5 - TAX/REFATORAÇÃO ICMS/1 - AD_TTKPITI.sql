@@ -1,6 +1,5 @@
 CREATE TABLE AD_TTKPITI
-AS 
-
+AS
 WITH BaseDados AS (
     SELECT
         P.*,
@@ -15,6 +14,7 @@ WITH BaseDados AS (
                 '6401', '6402', '6403', '6404', '6405',
                 '6651', '6652', '6653', '6654', '6655', '6656'
             ) THEN 'FORA_ESTADO'
+
             ELSE 'OUTROS_CFOPS'
         END AS CLASSIFICACAO,
 
@@ -24,18 +24,22 @@ WITH BaseDados AS (
                 '5651', '5652', '5653', '5654', '5655', '5656'
             ) THEN P.UFORIG
 
-            -- CFOP interestadual: mantém a UF de destino informada.
             WHEN TRIM(TO_CHAR(P.CFOP)) IN (
                 '6101', '6102', '6103', '6104', '6105', '6107', '6108',
                 '6401', '6402', '6403', '6404', '6405',
                 '6651', '6652', '6653', '6654', '6655', '6656'
             ) THEN P.UFDEST
+
             ELSE P.UFDEST
         END AS UFDEST_REGRA
+
     FROM TTKPITI P
-    INNER JOIN TTKNOTALIG LIG ON LIG.CHAVE = P.CHAVE
+    WHERE EXISTS (SELECT 1 FROM TTKNOTALIG LIG WHERE LIG.CHAVE = P.CHAVE)
 ),
--- Etapa 1: Agrupamento principal pelas chaves de negócio (sem CEST)
+
+/* =========================================================
+   ÚLTIMA OPERAÇÃO POR CONTEXTO FISCAL
+   ========================================================= */
 UltimaOperacaoGeral AS (
     SELECT
         B.*,
@@ -44,24 +48,36 @@ UltimaOperacaoGeral AS (
                 B.CLASSIFICACAO,
                 B.CPFCNPJORIG,
                 B.UFORIG,
-                CASE WHEN B.CLASSIFICACAO = 'FORA_ESTADO' THEN B.UFDEST_REGRA ELSE NULL END,
+                CASE
+                    WHEN B.CLASSIFICACAO = 'FORA_ESTADO'
+                    THEN B.UFDEST_REGRA
+                    ELSE NULL
+                END,
                 B.NCM,
                 B.INDFINAL,
-                CASE WHEN B.CLASSIFICACAO = 'FORA_ESTADO' THEN B.ORIGEM ELSE NULL END
+                CASE
+                    WHEN B.CLASSIFICACAO = 'FORA_ESTADO'
+                    THEN B.ORIGEM
+                    ELSE NULL
+                END
             ORDER BY
                 B.DATA DESC,
-                B.SEQUENCIA DESC
+                B.SEQUENCIA DESC,
+                B.CHAVE DESC
         ) AS RN1
     FROM BaseDados B
     WHERE B.CLASSIFICACAO IN ('DENTRO_ESTADO', 'FORA_ESTADO')
 ),
--- Registros mais recentes do agrupamento geral
+
 MaisRecentes AS (
     SELECT *
     FROM UltimaOperacaoGeral
     WHERE RN1 = 1
 ),
--- Etapa 2: Para os casos em que o último CST é 10, 30 ou 70, aplicamos a busca por CEST
+
+/* =========================================================
+   CST 10 / 30 / 70: PRESERVA CEST
+   ========================================================= */
 RegistrosSTComCEST AS (
     SELECT
         B.*,
@@ -70,15 +86,25 @@ RegistrosSTComCEST AS (
                 B.CLASSIFICACAO,
                 B.CPFCNPJORIG,
                 B.UFORIG,
-                CASE WHEN B.CLASSIFICACAO = 'FORA_ESTADO' THEN B.UFDEST_REGRA ELSE NULL END,
+                CASE
+                    WHEN B.CLASSIFICACAO = 'FORA_ESTADO'
+                    THEN B.UFDEST_REGRA
+                    ELSE NULL
+                END,
                 B.NCM,
                 B.INDFINAL,
-                CASE WHEN B.CLASSIFICACAO = 'FORA_ESTADO' THEN B.ORIGEM ELSE NULL END,
+                CASE
+                    WHEN B.CLASSIFICACAO = 'FORA_ESTADO'
+                    THEN B.ORIGEM
+                    ELSE NULL
+                END,
                 B.CEST
             ORDER BY
                 B.DATA DESC,
-                B.SEQUENCIA DESC
+                B.SEQUENCIA DESC,
+                B.CHAVE DESC
         ) AS RN2
+
     FROM BaseDados B
     INNER JOIN MaisRecentes M
        ON M.CLASSIFICACAO = B.CLASSIFICACAO
@@ -86,11 +112,17 @@ RegistrosSTComCEST AS (
       AND M.UFORIG        = B.UFORIG
       AND M.NCM           = B.NCM
       AND M.INDFINAL      = B.INDFINAL
-      AND (M.CLASSIFICACAO = 'DENTRO_ESTADO' OR (M.UFDEST_REGRA = B.UFDEST_REGRA AND M.ORIGEM = B.ORIGEM))
+      AND (
+            M.CLASSIFICACAO = 'DENTRO_ESTADO'
+            OR (
+                M.UFDEST_REGRA = B.UFDEST_REGRA
+                AND NVL(TRIM(TO_CHAR(M.ORIGEM)), '#') = NVL(TRIM(TO_CHAR(B.ORIGEM)), '#')
+            )
+          )
     WHERE M.CSTCSOSN IN (10, 30, 70)
       AND B.CSTCSOSN IN (10, 30, 70)
 ),
--- Resultado Unificado da Última Tributação por NCM
+
 UltimaTributacaoNCM AS (
     SELECT M.*
     FROM MaisRecentes M
@@ -102,160 +134,390 @@ UltimaTributacaoNCM AS (
     FROM RegistrosSTComCEST S
     WHERE S.RN2 = 1
 ),
--- ANÁLISE TGFPEM 1: Classifica o perfil do CFOP e concatena parâmetros fiscais por NCM/CNPJ
+
+/* =========================================================
+   PERFIL / ASSINATURA TRIBUTÁRIA POR CNPJ E POR REGRA
+
+   IMPORTANTE:
+   Não agregamos mais todos os estados de FORA_ESTADO em uma
+   única linha. Cada UFDEST_REGRA permanece independente.
+
+   Também preservamos INDFINAL, ORIGEM e CEST quando eles
+   fazem parte da regra fiscal, para não comparar cenários
+   diferentes entre si.
+   ========================================================= */
 PerfilEParametrosPorCNPJ AS (
-    SELECT 
-        NCM,
-        CPFCNPJORIG,
-        CLASSIFICACAO,
-        MAX(CASE 
-            WHEN TRIM(TO_CHAR(CFOP)) IN ('5102', '5403', '5405', '5409', '5654', '5655', '5656', 
-                                         '6102', '6104', '6108', '6403', '6405', '6654', '6655', '6656') 
-                THEN 'REVENDA'
-            WHEN TRIM(TO_CHAR(CFOP)) IN ('5101', '5401', '5402', '5651', '5652', '5653', 
-                                         '6101', '6103', '6105', '6107', '6401', '6402', '6651', '6652', '6653') 
-                THEN 'FABRICACAO PROPRIA'
+    SELECT DISTINCT
+        U.NCM,
+        U.CPFCNPJORIG,
+        U.CLASSIFICACAO,
+
+        /* Dentro do estado = UFORIG; fora = UFDEST_REGRA */
+        U.UFDEST_REGRA AS UF_ANALISE,
+
+        U.INDFINAL,
+
+        CASE
+            WHEN U.CLASSIFICACAO = 'FORA_ESTADO'
+            THEN NVL(TRIM(TO_CHAR(U.ORIGEM)), 'SEM_ORIGEM')
+            ELSE 'DESCONSIDERA_ORIGEM'
+        END AS ORIGEM_REGRA,
+
+        CASE
+            WHEN U.CSTCSOSN IN (10, 30, 70)
+            THEN NVL(TRIM(TO_CHAR(U.CEST)), 'SEM_CEST')
+            ELSE 'DESCONSIDERA_CEST'
+        END AS CEST_REGRA,
+
+        CASE
+            WHEN TRIM(TO_CHAR(U.CFOP)) IN (
+                '5102', '5403', '5405', '5409',
+                '5654', '5655', '5656',
+                '6102', '6104', '6108',
+                '6403', '6405',
+                '6654', '6655', '6656'
+            ) THEN 'REVENDA'
+
+            WHEN TRIM(TO_CHAR(U.CFOP)) IN (
+                '5101', '5401', '5402',
+                '5651', '5652', '5653',
+                '6101', '6103', '6105', '6107',
+                '6401', '6402',
+                '6651', '6652', '6653'
+            ) THEN 'FABRICACAO PROPRIA'
+
             ELSE 'OUTROS'
-        END) AS PERFIL_CFOP,
-        MAX(
-            CASE 
-                WHEN CLASSIFICACAO = 'DENTRO_ESTADO' 
-                    THEN TO_CHAR(CSTCSOSN) --|| '_' || TO_CHAR(ALIQICMS)
-                ELSE TO_CHAR(CSTCSOSN)
-            END
-        ) AS COMBINACAO_TRIB
-    FROM UltimaTributacaoNCM
-    GROUP BY 
-        NCM, 
-        CPFCNPJORIG,
-        CLASSIFICACAO
+        END AS PERFIL_CFOP,
+
+        CASE
+            WHEN U.CSTCSOSN = 0 THEN
+                   NVL(TRIM(TO_CHAR(U.CSTCSOSN)), '0')
+                || '|ALIQ='    || NVL(TRIM(TO_CHAR(U.ALIQICMS)), '0')
+                || '|MODBC='   || NVL(TRIM(TO_CHAR(U.MODBCICMS)), '0')
+
+            ELSE
+                   NVL(TRIM(TO_CHAR(U.CSTCSOSN)), '0')
+                || '|REDBC='   || NVL(TRIM(TO_CHAR(U.PERREDBCICMS)), '0')
+                || '|MODBC='   || NVL(TRIM(TO_CHAR(U.MODBCICMS)), '0')
+                || '|MVA='     || NVL(TRIM(TO_CHAR(U.MVA)), '0')
+                || '|REDBST='  || NVL(TRIM(TO_CHAR(U.PERREDBCST)), '0')
+                || '|MODBCST=' || NVL(TRIM(TO_CHAR(U.MODBCICMSST)), '0')
+                || '|DIF='     || NVL(TRIM(TO_CHAR(U.PERCDIF)), '0')
+        END AS COMBINACAO_TRIB
+
+    FROM UltimaTributacaoNCM U
 ),
--- ANÁLISE TGFPEM 2: Avalia a ocorrência de divergências de CFOP/CST entre CNPJs para o mesmo NCM
+
+/* =========================================================
+   ANALISA DIFERENÇAS ENTRE CNPJs NO MESMO CONTEXTO FISCAL
+
+   Exemplo FORA_ESTADO:
+   NCM + SP->MG + INDFINAL + ORIGEM + CEST
+   é analisado separadamente de
+   NCM + SP->PR + INDFINAL + ORIGEM + CEST.
+   ========================================================= */
 AnaliseTGFPEM AS (
-    SELECT 
+    SELECT
         NCM,
         CLASSIFICACAO,
-        COUNT(DISTINCT PERFIL_CFOP)      AS QTD_PERFIS_CFOP,
+        --UF_ANALISE,
+        --INDFINAL,
+        --ORIGEM_REGRA,  -- RETIRADO POIS NÃO É NECESSÁRIO NA COMBINACAO DA TGFPEM
+        --CEST_REGRA,
+
+
+        COUNT(DISTINCT CPFCNPJORIG)     AS QTD_CPFCNPJORIG,
+        COUNT(DISTINCT PERFIL_CFOP)     AS QTD_PERFIS_CFOP,
         COUNT(DISTINCT COMBINACAO_TRIB) AS QTD_TRIBUTACOES
+
     FROM PerfilEParametrosPorCNPJ
-    GROUP BY 
+
+    GROUP BY
         NCM,
         CLASSIFICACAO
-)
--- ETAPA FINAL: Cruzamento linha a linha com a TGFICM e inclusão dos dois status
-SELECT
-    AD.CHAVE,
-    AD.SEQUENCIA,
-    AD.CPFCNPJORIG,
-    AD.DATA,
-    AD.NCM,
-    AD.UFORIG,
-    AD.UFDEST,
-    AD.UFDEST_REGRA,
-    AD.CSTCSOSN,
-    AD.MODBCICMS,
-    AD.INDFINAL,
-    AD.ALIQICMS,
-    AD.PERREDBCICMS,
-    AD.MVA,
-    AD.MODBCICMSST,
-    AD.PERREDBCST,
-    AD.PERCDIF,
-    AD.ORIGEM,
-    AD.CFOP,
-    AD.CEST,
-    AD.MOTDESICMS,
-    AD.CLASSIFICACAO,
-    
-    -- Projeta a alíquota esperada da TGFICM
-    CASE 
-        WHEN AD.UFORIG <> AD.UFDEST_REGRA 
-             AND TRIM(TO_CHAR(AD.ORIGEM)) IN ('1', '2', '3', '8') 
-            THEN ICM.ALIQESTRANGEIRA
-        ELSE ICM.ALIQUOTA
-    END AS ALIQ_TGFICM,
-    
-    ICM.TIPRESTRICAO,
-    
-    -- Status da Regra aplicado individualmente em cada linha
-    CASE 
-        -- 1. Regras de POSSÍVEL ERRO (Inconsistência cadastral no próprio registro)
-        WHEN (TO_NUMBER(AD.CSTCSOSN) = 0 AND AD.ALIQICMS = 0)
-          OR (TO_NUMBER(AD.CSTCSOSN) = 0 AND AD.UFORIG = AD.UFDEST_REGRA AND AD.ALIQICMS = 4)
-          OR (TO_NUMBER(AD.CSTCSOSN) = 0 AND AD.UFORIG <> AD.UFDEST_REGRA AND AD.ALIQICMS = 4) -- INCLUSÃO DIA 13/08/26
+        --UF_ANALISE,
+        --INDFINAL,
+        --ORIGEM_REGRA,  -- RETIRADO POIS NÃO É NECESSÁRIO NA COMBINACAO DA TGFPEM
+        --CEST_REGRA
+),
+
+/* =========================================================
+   CALCULA O STATUS DA REGRA CADASTRADA NA TGFICM
+   ========================================================= */
+ResultadoRegra AS (
+    SELECT
+        AD.CHAVE,
+        AD.SEQUENCIA,
+        AD.CPFCNPJORIG,
+        AD.DATA,
+        AD.NCM,
+        AD.UFORIG,
+        AD.UFDEST,
+        AD.UFDEST_REGRA,
+        AD.CSTCSOSN,
+        AD.MODBCICMS,
+        AD.INDFINAL,
+        AD.ALIQICMS,
+        AD.PERREDBCICMS,
+        AD.MVA,
+        AD.MODBCICMSST,
+        AD.PERREDBCST,
+        AD.PERCDIF,
+        AD.ORIGEM,
+        AD.CFOP,
+        AD.CEST,
+        AD.MOTDESICMS,
+        AD.CLASSIFICACAO,
+        PEM.QTD_CPFCNPJORIG,
+        PEM.QTD_PERFIS_CFOP,
+        PEM.QTD_TRIBUTACOES,
+
+        CASE
+            WHEN AD.CLASSIFICACAO = 'FORA_ESTADO'
+            THEN NVL(TRIM(TO_CHAR(AD.ORIGEM)), 'SEM_ORIGEM')
+            ELSE 'DESCONSIDERA_ORIGEM'
+        END AS ORIGEM_REGRA,
+
+        CASE
+            WHEN AD.CSTCSOSN IN (10, 30, 70)
+            THEN NVL(TRIM(TO_CHAR(AD.CEST)), 'SEM_CEST')
+            ELSE 'DESCONSIDERA_CEST'
+        END AS CEST_REGRA,
+
+        CASE
+            WHEN AD.UFORIG <> AD.UFDEST_REGRA
+             AND TRIM(TO_CHAR(AD.ORIGEM)) IN ('1', '2', '3', '8')
+                THEN ICM.ALIQESTRANGEIRA
+            ELSE ICM.ALIQUOTA
+        END AS ALIQ_TGFICM,
+
+        ICM.TIPRESTRICAO,
+
+        CASE
+            /* UF inválida não deve desaparecer por INNER JOIN */
+            WHEN UFS_ORI.CODUF IS NULL OR UFS_DES.CODUF IS NULL
+                THEN 'UF NÃO ENCONTRADA NA TSIUFS'
+
+            /* POSSÍVEL ERRO */
+            WHEN (
+                /* CST 00 sem alíquota */
+                TO_NUMBER(AD.CSTCSOSN) = 0
+                AND AD.ALIQICMS = 0
+                )
+
+            OR (
+                /* Dentro do estado com 4% */
+                TO_NUMBER(AD.CSTCSOSN) = 0
+                AND AD.UFORIG = AD.UFDEST_REGRA
+                AND AD.ALIQICMS = 4
+            )
+
+            OR (
+                /*
+                Fora do estado:
+                compara a alíquota encontrada com a alíquota
+                padrão cadastrada na AD_ALIQ_ICMS_UF.
+                */
+            TO_NUMBER(AD.CSTCSOSN) = 0
+            AND AD.UFORIG <> AD.UFDEST_REGRA
+
+            /* Só compara quando existe a combinação UF origem/destino */
+            AND ALQ.UFORIG IS NOT NULL
+
+            AND NVL(AD.ALIQICMS, -999999) <>
+                NVL(
+                    CASE
+                        /* Mercadoria de origem estrangeira */
+                        WHEN NVL(TRIM(TO_CHAR(AD.ORIGEM)), '#')
+                            IN ('1', '2', '3', '8')
+                            THEN ALQ.ALIQICMSEX
+
+                        /* Mercadoria de origem nacional */
+                        ELSE ALQ.ALIQICMS
+                    END,
+                    -999999
+                )
+            )
+
             THEN 'POSSIVEL ERRO'
 
-        -- 2. Regra não cadastrada na TGFICM
-        WHEN ICM.ROWID IS NULL 
-            THEN 'CST / REGRA NÃO EXISTE NA TGFICM'
-            
-        -- 3. Alíquota Divergente em relação ao cadastro da TGFICM
-        WHEN AD.ALIQICMS <> (
-            CASE 
-                WHEN AD.UFORIG <> AD.UFDEST_REGRA 
-                     AND TRIM(TO_CHAR(AD.ORIGEM)) IN ('1', '2', '3', '8') 
-                    THEN ICM.ALIQESTRANGEIRA
-                ELSE ICM.ALIQUOTA
-            END
-        ) 
-            THEN 'ALIQUOTA DIVERGENTE'
-            
-        -- 4. Registro perfeitamente alinhado com a TGFICM
-        ELSE 'OK'
-    END AS STATUS_REGRA,
+            /* REGRA NÃO CADASTRADA */
+            WHEN ICM.ROWID IS NULL
+                THEN 'CST / REGRA NÃO EXISTE NA TGFICM'
 
-    -- Nova coluna de STATUS_TGFPEM integrada
-    CASE 
-        WHEN PEM.QTD_PERFIS_CFOP > 1 AND PEM.QTD_TRIBUTACOES > 1 
-            THEN 'TGFEM_CFOP_CST'
-            
-        WHEN PEM.QTD_PERFIS_CFOP > 1 AND PEM.QTD_TRIBUTACOES = 1 
-            THEN 'TGFPEM_CFOP'
-            
-        WHEN PEM.QTD_PERFIS_CFOP = 1 AND PEM.QTD_TRIBUTACOES > 1 
-            THEN 'TGFPEM_CST'
-            
-        ELSE 'OK'
-    END AS STATUS_TGFPEM
-
-FROM UltimaTributacaoNCM AD
-
-
--- Join com a análise de TGFPEM por NCM
-LEFT JOIN AnaliseTGFPEM PEM 
-   ON PEM.NCM           = AD.NCM
-  AND PEM.CLASSIFICACAO = AD.CLASSIFICACAO
-
--- Busca ID da UF de Origem
-INNER JOIN TSIUFS UFS_ORI 
-   ON UFS_ORI.UF = AD.UFORIG
-
--- Busca ID da UF de Destino
-INNER JOIN TSIUFS UFS_DES 
-   ON UFS_DES.UF = AD.UFDEST_REGRA
-
--- LEFT JOIN para trazer as regras correspondentes da TGFICM
-LEFT JOIN TGFICM ICM 
-   ON ICM.UFORIG = UFS_ORI.CODUF
-  AND ICM.UFDEST = UFS_DES.CODUF
-  AND TO_NUMBER(AD.CSTCSOSN) = TO_NUMBER(NVL(ICM.CODTRIB, ICM.CSOSN))
-  AND (
-        ICM.TIPRESTRICAO IS NULL 
-        OR (AD.UFORIG = AD.UFDEST_REGRA AND TO_NUMBER(AD.CSTCSOSN) = 0)
-        OR (
-             (AD.UFORIG <> AD.UFDEST_REGRA OR TO_NUMBER(AD.CSTCSOSN) <> 0)
-             AND (
-                   (AD.INDFINAL = 1 AND ICM.TIPRESTRICAO = 'N') 
-                OR (AD.INDFINAL = 0 AND ICM.TIPRESTRICAO = 'S')
+            /*
+               ALÍQUOTA DIVERGENTE.
+               NVL evita que NULL de um lado e valor do outro seja
+               interpretado silenciosamente como OK.
+            */
+            WHEN NVL(AD.ALIQICMS, -999999) <>
+                 NVL(
+                    CASE
+                        WHEN AD.UFORIG <> AD.UFDEST_REGRA
+                         AND TRIM(TO_CHAR(AD.ORIGEM)) IN ('1', '2', '3', '8')
+                            THEN ICM.ALIQESTRANGEIRA
+                        ELSE ICM.ALIQUOTA
+                    END,
+                    -999999
                  )
-           )
-      )
+                THEN 'ALIQUOTA DIVERGENTE'
 
--- Mantém estritamente o filtro original de existência na TGFPRO
-WHERE EXISTS (SELECT 1 FROM TGFPRO P WHERE P.NCM = AD.NCM)
-ORDER BY 
+            ELSE 'OK'
+        END AS STATUS_REGRA
+
+    FROM UltimaTributacaoNCM AD
+
+    LEFT JOIN AnaliseTGFPEM PEM
+       ON PEM.NCM           = AD.NCM
+      AND PEM.CLASSIFICACAO = AD.CLASSIFICACAO
+      --AND PEM.UF_ANALISE    = AD.UFDEST_REGRA
+      /*AND NVL(PEM.INDFINAL, -999) = NVL(AD.INDFINAL, -999)
+      AND PEM.ORIGEM_REGRA =
+            CASE
+                WHEN AD.CLASSIFICACAO = 'FORA_ESTADO'
+                THEN NVL(TRIM(TO_CHAR(AD.ORIGEM)), 'SEM_ORIGEM')
+                ELSE 'DESCONSIDERA_ORIGEM'
+            END
+      AND PEM.CEST_REGRA =
+            CASE
+                WHEN AD.CSTCSOSN IN (10, 30, 70)
+                THEN NVL(TRIM(TO_CHAR(AD.CEST)), 'SEM_CEST')
+                ELSE 'DESCONSIDERA_CEST'
+            END*/
+
+    LEFT JOIN AD_ALIQ_ICMS_UF ALQ ON TRIM(ALQ.UFORIG) = TRIM(AD.UFORIG) AND TRIM(ALQ.UFDEST) = TRIM(AD.UFDEST_REGRA)
+    LEFT JOIN TSIUFS UFS_ORI ON UFS_ORI.UF = AD.UFORIG
+    LEFT JOIN TSIUFS UFS_DES ON UFS_DES.UF = AD.UFDEST_REGRA
+    LEFT JOIN TGFICM ICM
+       ON ICM.UFORIG = UFS_ORI.CODUF
+      AND ICM.UFDEST = UFS_DES.CODUF
+      AND NVL(TO_NUMBER(AD.PERREDBCICMS), 0) = NVL(TO_NUMBER(ICM.REDBASE), 0)
+      AND NVL(TO_NUMBER(AD.MVA), 0) = NVL(TO_NUMBER(ICM.MARGLUCRO), 0)
+      AND TO_NUMBER(AD.CSTCSOSN) = TO_NUMBER(NVL(ICM.CODTRIB, ICM.CSOSN))
+      AND (
+        /* Consumidor final - regras base modelo.*/
+        (AD.CSTCSOSN = 0 AND AD.INDFINAL = 1 AND (ICM.TIPRESTRICAO  = 'N' AND ICM.TIPRESTRICAO2 = 'S'))
+
+        OR
+        /*Não consumidor final - regras base modelo*/
+        (AD.CSTCSOSN = 0 AND AD.INDFINAL = 0 AND (ICM.TIPRESTRICAO  = 'S' AND ICM.TIPRESTRICAO2  = 'S'))
+
+        OR
+        /* Consumidor final - outros CSTs.*/
+        (AD.CSTCSOSN <> 0 AND AD.INDFINAL = 1 AND (ICM.TIPRESTRICAO <> 'U' AND ICM.TIPRESTRICAO  IN ('N','I')))
+
+        OR
+        /*Não consumidor final - outos CSTs*/
+        (AD.CSTCSOSN <> 0 AND AD.INDFINAL = 0 AND (ICM.TIPRESTRICAO <> 'U' AND ICM.TIPRESTRICAO2  = 'S'))
+    )
+
+    WHERE EXISTS (SELECT 1 FROM TGFPRO P WHERE P.NCM = AD.NCM)
+),
+
+/* =========================================================
+   STATUS_TGFPEM
+
+   A divergência de STATUS_REGRA é avaliada dentro da mesma
+   chave fiscal utilizada na comparação entre CNPJs.
+
+   Dessa forma, uma divergência em SP->BA não faz SP->SC ser
+   tratado como divergente automaticamente.
+   ========================================================= */
+ResultadoFinal AS (
+    SELECT
+        X.*,
+
+        CASE
+            /*
+               TGFPEM só faz sentido quando existe mais de um
+               CPFCNPJORIG no mesmo contexto fiscal.
+            */
+            WHEN NVL(X.QTD_CPFCNPJORIG, 0) <= 1
+                THEN 'OK'
+
+            /*
+               Se todas as linhas desse MESMO contexto fiscal
+               estiverem OK ou POSSIVEL ERRO, não cria TGFPEM.
+            */
+            WHEN X.TEM_DIVERGENCIA_REGRA = 0
+                THEN 'OK'
+
+            WHEN X.QTD_PERFIS_CFOP > 1
+             AND X.QTD_TRIBUTACOES > 1
+                THEN 'TGFPEM_CFOP_CST'
+
+            WHEN X.QTD_PERFIS_CFOP > 1
+             AND X.QTD_TRIBUTACOES = 1
+                THEN 'TGFPEM_CFOP'
+
+            WHEN X.QTD_PERFIS_CFOP = 1
+             AND X.QTD_TRIBUTACOES > 1
+                THEN 'TGFPEM_CST'
+
+            ELSE 'OK'
+        END AS STATUS_TGFPEM
+
+    FROM (
+        SELECT
+            R.*,
+
+            MAX(
+                CASE
+                    WHEN R.STATUS_REGRA NOT IN ('OK', 'POSSIVEL ERRO')
+                         OR R.STATUS_REGRA IS NULL
+                    THEN 1
+                    ELSE 0
+                END
+            ) OVER (
+                PARTITION BY
+                    R.NCM,
+                    R.CLASSIFICACAO,
+                    R.UFDEST_REGRA,
+                    R.INDFINAL,
+                    R.ORIGEM_REGRA,
+                    R.CEST_REGRA
+            ) AS TEM_DIVERGENCIA_REGRA
+
+        FROM ResultadoRegra R
+    ) X
+)
+
+SELECT
+    CHAVE,
+    SEQUENCIA,
+    CPFCNPJORIG,
+    DATA,
+QTD_TRIBUTACOES,
+QTD_CPFCNPJORIG,
+QTD_PERFIS_CFOP,
+    NCM,
+    UFORIG,
+    UFDEST,
+    UFDEST_REGRA,
+    CSTCSOSN,
+    MODBCICMS,
+    INDFINAL,
+    ALIQICMS,
+    PERREDBCICMS,
+    MVA,
+    MODBCICMSST,
+    PERREDBCST,
+    PERCDIF,
+    ORIGEM,
+    CFOP,
+    CEST,
+    MOTDESICMS,
+    CLASSIFICACAO,
+    ALIQ_TGFICM,
+    TIPRESTRICAO,
+    STATUS_REGRA,
+    STATUS_TGFPEM
+
+FROM ResultadoFinal
+ORDER BY
     STATUS_REGRA,
     STATUS_TGFPEM,
-    AD.NCM,
-    AD.UFORIG,
-    AD.UFDEST_REGRA
+    NCM,
+    UFORIG,
+    UFDEST_REGRA,
+    CPFCNPJORIG

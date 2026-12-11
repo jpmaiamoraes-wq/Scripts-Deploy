@@ -16,6 +16,7 @@ CREATE TABLE AD_NFSE_TRIBUTOS
     ISS_RETIDO          VARCHAR2(10),
 
     BASE_IMPOSTOS       NUMBER,
+    BASE_IMPOSTOS_FEDERAIS NUMBER,
     ALIQ_ISS            NUMBER,
     VLR_ISS             NUMBER,
 
@@ -61,6 +62,7 @@ INSERT INTO AD_NFSE_TRIBUTOS
     COD_SERVICO,
     ISS_RETIDO,
     BASE_IMPOSTOS,
+    BASE_IMPOSTOS_FEDERAIS,
     ALIQ_ISS,
     VLR_ISS,
     ALIQ_PIS,
@@ -157,6 +159,18 @@ SELECT
                  'NLS_NUMERIC_CHARACTERS=''.,'''
              )
     END AS BASE_IMPOSTOS,
+    /* BASE DOS IMPOSTOS FEDERAIS */
+    CASE
+        WHEN REGEXP_LIKE(
+                 REPLACE(XT.BASE_IMPOSTOS_FEDERAIS, ',', '.'),
+                 '^-?[0-9]+([.][0-9]+)?$'
+             )
+        THEN TO_NUMBER(
+                 REPLACE(XT.BASE_IMPOSTOS_FEDERAIS, ',', '.'),
+                 '999999999999999D9999999999',
+                 'NLS_NUMERIC_CHARACTERS=''.,'''
+             )
+    END AS BASE_IMPOSTOS_FEDERAIS,
     /* ALIQUOTA ISS */
     CASE
         WHEN REGEXP_LIKE(
@@ -318,6 +332,17 @@ CROSS JOIN XMLTABLE
              /*[local-name()="vBC"]
         ',
 
+        BASE_IMPOSTOS_FEDERAIS VARCHAR2(100)
+        PATH '
+            *[local-name()="DPS"]
+             /*[local-name()="infDPS"]
+             /*[local-name()="valores"]
+             /*[local-name()="trib"]
+             /*[local-name()="tribFed"]
+             /*[local-name()="piscofins"]
+             /*[local-name()="vBCPisCofins"]
+        ',
+
         ALIQ_ISS VARCHAR2(100)
         PATH '
              *[local-name()="valores"]
@@ -444,6 +469,12 @@ SELECT
     ),
 
     TO_NUMBER(
+        NULLIF(REPLACE(XT.BASE_IMPOSTOS_FEDERAIS, ',', '.'), ''),
+        '999999999999999D9999999999',
+        'NLS_NUMERIC_CHARACTERS=''.,'''
+    ),
+
+    TO_NUMBER(
         NULLIF(REPLACE(XT.ALIQ_ISS, ',', '.'), ''),
         '999999999999999D9999999999',
         'NLS_NUMERIC_CHARACTERS=''.,'''
@@ -559,6 +590,12 @@ CROSS JOIN XMLTABLE
                 *[local-name()="ValoresNfse"]
                  /*[local-name()="BaseCalculo"]
             ',
+        
+        BASE_IMPOSTOS_FEDERAIS VARCHAR2(100)
+            PATH '
+                *[local-name()="ValoresNfse"]
+                 /*[local-name()="BaseCalculo"]
+            ',
 
         ALIQ_ISS VARCHAR2(100)
             PATH '
@@ -637,6 +674,7 @@ UNION ALL
 SELECT
     C.NUNOTA,
     'OUTRO',
+    NULL,
     NULL,
     NULL,
     NULL,
